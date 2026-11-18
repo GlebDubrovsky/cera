@@ -19,6 +19,14 @@ from scenarios.vilmed_product_desc.vilmed_product_desc_insert_html import run_vi
 from scenarios.vilmed_product_desc.vilmed_product_desc_mark_in_table import run_vilmed_product_desc_mark_in_table
 from scenarios.vilmed_product_desc.vilmed_product_desc_relevance_after import run_product_description_relevance_after
 from scenarios.vilmed_product_desc.vilmed_product_desc_serp import run_product_descriptions
+from scenarios.vilmed_product_desc.vilmed_product_desc_check_links import (
+    run_vilmed_product_desc_check_links,
+)
+from modules.site_tools.url_status_checker import (
+    DEFAULT_ATTEMPTS,
+    DEFAULT_PAUSE_SECONDS,
+    DEFAULT_TIMEOUT_SECONDS,
+)
 from shared.log_stream import run_with_log_capture
 from shared.temp_storage import manage_temp_dir
 
@@ -192,6 +200,59 @@ async def vilmed_product_descriptions_status(request: Request) -> dict[str, obje
     if manager is None:
         raise HTTPException(status_code=503, detail="Менеджер фоновых задач недоступен.")
     return manager.get_status(_PRODUCT_DESCRIPTIONS_JOB_ID)
+
+
+_PRODUCT_DESC_CHECK_LINKS_JOB_ID = "vilmed_product_desc_check_links"
+
+
+@router.post("/api/vilmed/product-desc-check-links/start")
+async def start_vilmed_product_desc_check_links(
+    request: Request,
+    log_id: str = "",
+    mode: str = Query(default="all", pattern="^(all|errors|empty)$"),
+    timeout_seconds: float = Query(default=DEFAULT_TIMEOUT_SECONDS, gt=0),
+    attempts: int = Query(default=DEFAULT_ATTEMPTS, ge=1),
+    pause_seconds: float = Query(default=DEFAULT_PAUSE_SECONDS, ge=0),
+) -> dict[str, object]:
+    """Запускает проверку всех ссылок, HTTP-ошибок или строк без кода."""
+    engine = getattr(request.app.state, "database_engine", None)
+    manager = getattr(request.app.state, "job_manager", None)
+    if engine is None:
+        raise HTTPException(status_code=503, detail="База данных не настроена на сервере.")
+    if manager is None:
+        raise HTTPException(status_code=503, detail="Менеджер фоновых задач недоступен.")
+    if not manager.start(
+        _PRODUCT_DESC_CHECK_LINKS_JOB_ID,
+        run_with_log_capture,
+        log_id,
+        run_vilmed_product_desc_check_links,
+        engine,
+        mode,
+        timeout_seconds,
+        attempts,
+        pause_seconds,
+    ):
+        raise HTTPException(status_code=409, detail="Проверка ссылок уже выполняется или останавливается.")
+    return {"started": True, **manager.get_status(_PRODUCT_DESC_CHECK_LINKS_JOB_ID)}
+
+
+@router.post("/api/vilmed/product-desc-check-links/stop")
+async def stop_vilmed_product_desc_check_links(request: Request) -> dict[str, object]:
+    """Запрашивает остановку после проверки текущей ссылки."""
+    manager = getattr(request.app.state, "job_manager", None)
+    if manager is None:
+        raise HTTPException(status_code=503, detail="Менеджер фоновых задач недоступен.")
+    stop_requested = manager.stop(_PRODUCT_DESC_CHECK_LINKS_JOB_ID)
+    return {"stop_requested": stop_requested, **manager.get_status(_PRODUCT_DESC_CHECK_LINKS_JOB_ID)}
+
+
+@router.get("/api/vilmed/product-desc-check-links/status")
+async def vilmed_product_desc_check_links_status(request: Request) -> dict[str, object]:
+    """Возвращает состояние и счётчики проверки URL."""
+    manager = getattr(request.app.state, "job_manager", None)
+    if manager is None:
+        raise HTTPException(status_code=503, detail="Менеджер фоновых задач недоступен.")
+    return manager.get_status(_PRODUCT_DESC_CHECK_LINKS_JOB_ID)
 
 
 _PRODUCT_DESCRIPTION_RELEVANCE_JOB_ID = "vilmed_product_desc_relevance"

@@ -80,6 +80,7 @@ class VilmedGetHtmlTests(unittest.TestCase):
             "temperature": 0.1,
             "max_tokens": 15000,
             "reasoning_enabled": False,
+            "timeout_seconds": 120,
         })
         prompt = completion.call_args.args[0][0]["content"]
         self.assertIn("https://vilmed.test/product/1", prompt)

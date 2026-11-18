@@ -1056,9 +1056,14 @@
                 <h5 class="mb-2">Описание товаров vilmed</h5>
                 <ul class="nav nav-tabs card-header-tabs" id="vilmed-product-description-tabs" role="tablist">
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link active" id="vilmed-serp-tab" data-bs-toggle="tab"
+                        <button class="nav-link active" id="vilmed-url-check-tab" data-bs-toggle="tab"
+                            data-bs-target="#vilmed-url-check-pane" type="button" role="tab"
+                            aria-controls="vilmed-url-check-pane" aria-selected="true">Код URL</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="vilmed-serp-tab" data-bs-toggle="tab"
                             data-bs-target="#vilmed-serp-pane" type="button" role="tab"
-                            aria-controls="vilmed-serp-pane" aria-selected="true">Поиск serp</button>
+                            aria-controls="vilmed-serp-pane" aria-selected="false">Поиск serp</button>
                     </li>
                     <li class="nav-item" role="presentation">
                         <button class="nav-link" id="vilmed-relevance-tab" data-bs-toggle="tab"
@@ -1093,7 +1098,38 @@
                 </ul>
             </div>
             <div class="card-body tab-content" id="vilmed-product-description-tabs-content">
-                <div class="tab-pane fade show active" id="vilmed-serp-pane" role="tabpanel" aria-labelledby="vilmed-serp-tab">
+                <div class="tab-pane fade show active" id="vilmed-url-check-pane" role="tabpanel" aria-labelledby="vilmed-url-check-tab">
+                    <div class="alert alert-primary mb-3" role="note">
+                        <strong>Что делает:</strong> проверяет URL товаров из <code>vilmed_description_products</code> и записывает фактический HTTP-код ответа в <code>url_status</code>.<br>
+                        <strong>Полностью:</strong> проверяет каждую строку независимо от прежнего значения. <strong>По ошибкам:</strong> повторно проверяет строки с полученным HTTP-кодом вне диапазона 200–299. <strong>По пустым:</strong> проверяет строки без HTTP-кода, включая <code>ERROR</code> и пустые значения.<br>
+                        <strong>Параметры:</strong> таймаут, количество попыток и пауза применяются к каждой проверке URL. Обновляется только столбец <code>url_status</code>; каждое изменение сохраняется сразу.
+                    </div>
+                    <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+                        <div>
+                            <label class="form-label mb-1" for="vilmed-url-check-timeout">Таймаут (сек.)</label>
+                            <input class="form-control" id="vilmed-url-check-timeout" type="number" min="0.1" step="0.1" value="10">
+                        </div>
+                        <div>
+                            <label class="form-label mb-1" for="vilmed-url-check-attempts">Количество попыток</label>
+                            <input class="form-control" id="vilmed-url-check-attempts" type="number" min="1" step="1" value="3">
+                        </div>
+                        <div>
+                            <label class="form-label mb-1" for="vilmed-url-check-pause">Пауза (сек.)</label>
+                            <input class="form-control" id="vilmed-url-check-pause" type="number" min="0" step="0.1" value="1">
+                        </div>
+                        <button class="btn btn-primary" id="vilmed-url-check-start-all" type="button">Полностью</button>
+                        <button class="btn btn-outline-primary" id="vilmed-url-check-start-errors" type="button">По ошибкам</button>
+                        <button class="btn btn-outline-primary" id="vilmed-url-check-start-empty" type="button">По пустым</button>
+                        <button class="btn btn-outline-danger" id="vilmed-url-check-stop" type="button" disabled>Остановить</button>
+                        <span class="badge text-bg-secondary align-self-center" id="vilmed-url-check-status">Ожидает запуска</span>
+                    </div>
+                    <p class="mb-2" id="vilmed-url-check-counts" aria-live="polite">Подходящих строк: 0 из 0; обработано: 0; ошибок: 0</p>
+                    <div class="progress" role="progressbar" aria-label="Прогресс проверки URL" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="vilmed-url-check-progress-track">
+                        <div class="progress-bar" id="vilmed-url-check-progress" style="width: 0%"></div>
+                    </div>
+                    <div class="small text-muted mt-2" id="vilmed-url-check-message">Сценарий не запущен.</div>
+                </div>
+                <div class="tab-pane fade" id="vilmed-serp-pane" role="tabpanel" aria-labelledby="vilmed-serp-tab">
                     <div class="alert alert-primary mb-3" role="note">
                         <strong>Что делает:</strong> параллельно собирает URL органической выдачи для разных товаров: делает до 5 попыток Yandex, затем использует Google как резерв только если все попытки Yandex неудачны.<br>
                         <strong>Условие:</strong> заполнен <code>keyword</code>, пустой <code>description</code>, а <code>comp_yandex</code> и <code>comp_google</code> равны NULL. Можно выбрать от 1 до 10 потоков согласно лимиту API; остановка срабатывает после 5 × число потоков подряд неуспешных товаров.<br>
@@ -1422,6 +1458,141 @@
                     streamFinished = true;
                 }, 2000);
             });
+        })();
+    </script>
+    <script>
+        (() => {
+            const allStartButton = document.getElementById('vilmed-url-check-start-all');
+            const errorsStartButton = document.getElementById('vilmed-url-check-start-errors');
+            const emptyStartButton = document.getElementById('vilmed-url-check-start-empty');
+            const stopButton = document.getElementById('vilmed-url-check-stop');
+            const timeoutInput = document.getElementById('vilmed-url-check-timeout');
+            const attemptsInput = document.getElementById('vilmed-url-check-attempts');
+            const pauseInput = document.getElementById('vilmed-url-check-pause');
+            const statusBadge = document.getElementById('vilmed-url-check-status');
+            const counts = document.getElementById('vilmed-url-check-counts');
+            const progress = document.getElementById('vilmed-url-check-progress');
+            const progressTrack = document.getElementById('vilmed-url-check-progress-track');
+            const message = document.getElementById('vilmed-url-check-message');
+            const output = document.getElementById('live-log-output');
+            const outputStatus = document.getElementById('live-log-status');
+            const baseUrl = '/api/vilmed/product-desc-check-links';
+            const activeStatuses = new Set(['queued', 'running', 'stopping']);
+            const statusLabels = {
+                idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка'
+            };
+            let activeLogStream = null;
+            let startPending = false;
+
+            const createLogId = () => {
+                if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+                if (window.crypto?.getRandomValues) {
+                    const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+                    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+                }
+                return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+            };
+
+            const renderStatus = (data) => {
+                const status = data.status || 'idle';
+                const active = activeStatuses.has(status) || startPending;
+                const total = Number(data.total_count || 0);
+                const candidates = Number(data.candidate_count || 0);
+                const processed = Number(data.processed_count || 0);
+                const percent = candidates ? Math.min(100, Math.round(processed * 100 / candidates)) : 0;
+                allStartButton.disabled = active;
+                errorsStartButton.disabled = active;
+                emptyStartButton.disabled = active;
+                stopButton.disabled = startPending || status !== 'running';
+                timeoutInput.disabled = active;
+                attemptsInput.disabled = active;
+                pauseInput.disabled = active;
+                statusBadge.textContent = statusLabels[status] || status;
+                statusBadge.className = `badge align-self-center ${status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                counts.textContent = `Подходящих строк: ${candidates} из ${total}; обработано: ${processed}; ошибок: ${Number(data.error_count || 0)}`;
+                message.textContent = data.message || '';
+                progress.style.width = `${percent}%`;
+                progressTrack.setAttribute('aria-valuenow', String(percent));
+            };
+
+            const connectLogStream = (logId) => {
+                if (activeLogStream) activeLogStream.close();
+                window.appendLiveLogChunk(output, '\n');
+                outputStatus.textContent = 'подключение…';
+                activeLogStream = new EventSource(`/logs/${logId}`);
+                activeLogStream.onopen = () => { outputStatus.textContent = 'выполняется'; };
+                activeLogStream.onmessage = (event) => {
+                    window.appendLiveLogChunk(output, JSON.parse(event.data));
+                };
+                activeLogStream.addEventListener('done', () => {
+                    outputStatus.textContent = 'завершено';
+                    activeLogStream.close();
+                    activeLogStream = null;
+                });
+                activeLogStream.onerror = () => { outputStatus.textContent = 'переподключение…'; };
+            };
+
+            const request = async (path, method = 'GET') => {
+                const response = await fetch(`${baseUrl}/${path}`, { method });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.detail || 'Запрос не выполнен.');
+                return data;
+            };
+
+            const refreshStatus = async () => {
+                try {
+                    renderStatus(await request('status'));
+                } catch (error) {
+                    message.textContent = error.message || 'Не удалось получить состояние сценария.';
+                }
+            };
+
+            const startCheck = async (mode) => {
+                if (startPending) return;
+                startPending = true;
+                allStartButton.disabled = true;
+                errorsStartButton.disabled = true;
+                emptyStartButton.disabled = true;
+                message.textContent = 'Запуск проверки…';
+                try {
+                    const logId = createLogId();
+                    connectLogStream(logId);
+                    const parameters = new URLSearchParams({
+                        log_id: logId,
+                        mode,
+                        timeout_seconds: timeoutInput.value,
+                        attempts: attemptsInput.value,
+                        pause_seconds: pauseInput.value
+                    });
+                    const data = await request(`start?${parameters}`, 'POST');
+                    startPending = false;
+                    renderStatus(data);
+                    await refreshStatus();
+                } catch (error) {
+                    startPending = false;
+                    if (activeLogStream) activeLogStream.close();
+                    activeLogStream = null;
+                    renderStatus({ status: 'idle', message: '' });
+                    await refreshStatus();
+                    message.textContent = error.message || 'Не удалось запустить проверку URL.';
+                }
+            };
+
+            allStartButton.addEventListener('click', () => startCheck('all'));
+            errorsStartButton.addEventListener('click', () => startCheck('errors'));
+            emptyStartButton.addEventListener('click', () => startCheck('empty'));
+            stopButton.addEventListener('click', async () => {
+                stopButton.disabled = true;
+                try {
+                    renderStatus(await request('stop', 'POST'));
+                } catch (error) {
+                    message.textContent = error.message || 'Не удалось остановить проверку.';
+                }
+            });
+
+            refreshStatus();
+            window.setInterval(refreshStatus, 1500);
         })();
     </script>
     <script>

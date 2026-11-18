@@ -74,11 +74,13 @@ def chat_completion(
     max_tokens: int | None = None,
     top_p: float | None = None,
     reasoning_enabled: bool | None = None,
+    timeout_seconds: float | None = None,
 ) -> dict[str, Any]:
     """Отправляет Chat Completions-запрос и возвращает JSON-ответ провайдера.
 
     ``reasoning_enabled`` управляет рассуждениями вызова: ``None`` сохраняет
     поведение модели, а ``True`` и ``False`` передаются в ``reasoning.enabled``.
+    ``timeout_seconds`` переопределяет настроенный таймаут только для этого запроса.
     Поддержка явного управления зависит от модели и провайдера.
     """
     print('[OPENAI_API][VALIDATION][START] Проверка сообщений и параметров запроса.', flush=True)
@@ -86,7 +88,14 @@ def chat_completion(
     _validate_optional_parameters(model, temperature, max_tokens, top_p)
     if reasoning_enabled is not None and not isinstance(reasoning_enabled, bool):
         raise OpenAIInputError('reasoning_enabled должен быть логическим значением или None.')
+    if timeout_seconds is not None and (
+        isinstance(timeout_seconds, bool)
+        or not isinstance(timeout_seconds, (int, float))
+        or not 0 < timeout_seconds <= 600
+    ):
+        raise OpenAIInputError('timeout_seconds должен быть числом от 0 до 600.')
     settings = get_settings()
+    request_timeout = settings.timeout_seconds if timeout_seconds is None else timeout_seconds
 
     payload: dict[str, object] = {
         'model': model.strip() if model else settings.default_model,
@@ -111,7 +120,7 @@ def chat_completion(
                 'Content-Type': 'application/json',
             },
             json=payload,
-            timeout=settings.timeout_seconds,
+            timeout=request_timeout,
         )
         response.raise_for_status()
     except requests.RequestException as error:

@@ -22,6 +22,7 @@ PROMPT_TEMPLATE_NAME = "prompt_for_product_vilmed_13k.md"
 MAX_ATTEMPTS_PER_PRODUCT = 3
 MAX_CONSECUTIVE_ERRORS = 5
 ITERATION_DELAY_SECONDS = 1.0
+OPENAI_REQUEST_TIMEOUT_SECONDS = 120
 
 _COUNT_TOTAL = text(f"SELECT COUNT(*) FROM {TABLE_NAME}")
 _SELECT_CANDIDATES = text(
@@ -142,6 +143,7 @@ def run_vilmed_product_desc_get_html(
                         temperature=0.1,
                         max_tokens=15000,
                         reasoning_enabled=False,
+                        timeout_seconds=OPENAI_REQUEST_TIMEOUT_SECONDS,
                     )
                     choices = response.get("choices")
                     content = choices[0].get("message", {}).get("content") if choices else None

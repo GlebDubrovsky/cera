@@ -77,6 +77,19 @@ class OpenAIClientTests(unittest.TestCase):
         self.assertNotIn('reasoning_effort', kwargs['json'])
         self.assertEqual(kwargs['timeout'], 60)
 
+    def test_request_timeout_can_be_overridden(self) -> None:
+        response = Mock()
+        response.json.return_value = {'choices': [{'message': {'content': 'hello'}}]}
+        environment = {'OPENAI_API_KEY': 'test-key', 'OPENAI_MODEL': 'test-model'}
+        with patch.dict(os.environ, environment, clear=True), \
+                patch('modules.openai_api.service.requests.post', return_value=response) as post, \
+                redirect_stdout(StringIO()):
+            chat_completion(
+                [{'role': 'user', 'content': 'hi'}], timeout_seconds=120,
+            )
+
+        self.assertEqual(post.call_args.kwargs['timeout'], 120)
+
     def test_can_disable_reasoning(self) -> None:
         response = Mock()
         response.json.return_value = {'choices': [{'message': {'content': 'hello'}}]}

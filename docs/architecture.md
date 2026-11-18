@@ -89,6 +89,7 @@
 
 ### `scenarios/vilmed_product_desc/`
 
+- `vilmed_product_desc_check_links.py:run_vilmed_product_desc_check_links(engine, mode, timeout_seconds, attempts, pause_seconds)` — построчно проверяет URL всех записей `vilmed_description_products` или только записей с HTTP-кодом вне 2xx либо `ERROR`; сохраняет числовой HTTP-код в `url_status`, а `ERROR` — когда HTTP-ответ не получен. Параметры по умолчанию берутся из `modules.site_tools.url_status_checker`; отдельная транзакция на строку сохраняет уже выполненные результаты при остановке.
 - `vilmed_product_desc_serp.py:run_product_descriptions(engine, worker_count=1)` — выбирает строки `vilmed_description_products` с пустым `description`, непустым `keyword` и обоими `NULL` в `comp_yandex` и `comp_google`; параметр `worker_count` ограничен 1–10, интерфейс по умолчанию предлагает 5 потоков.
 - Каждый поток обрабатывает отдельный товар: до пяти раз вызывает `serp` через `modules.xmlriver.service.run_module`; только если все пять попыток завершились ошибкой или некорректным ответом, один раз вызывает резервный `google_serp`. В таблицу записывается только список URL; запись БД выполняется последовательно в управляющем потоке.
 - Счётчик ошибок — число подряд обработанных товаров, для которых оба провайдера не вернули корректный ответ; любой успех сбрасывает его. Порог остановки — `5 × worker_count` двойных отказов подряд (не более 50 при максимуме потоков); остановка проверяется между запросами и партиями.
@@ -102,10 +103,10 @@
 - `vilmed_product_desc_relevance_after.py:run_product_description_relevance_after(engine)` — выбирает `inserted`-строки с заполненным `score_before` и пустым `score_after`, берёт конкурентов из `comp_yandex` с fallback на `comp_google`, исключает агрегаторы из `config/config.py` и передаёт `RELEVANCE_EXCLUDED_WORDS` в анализатор. После успешного анализа сохраняет `score_after`, `reach_after`, `density_after` и разницу `score_delta = score_after - score_before`; ошибочная строка не останавливает пакет, остановка проверяется между товарами.
 - Повторный анализ использует метрики целевой страницы из `modules.relevance_analyzer`: `main_points` → общий балл, `coverage` → охват, `density.density_main_percent` → плотность.
 - `vilmed_product_desc_mark_in_table.py:run_vilmed_product_desc_mark_in_table(engine)` — выбирает строки со статусом `inserted` и `mark_in_table = false`, обрабатывает не более пяти за запуск в видимом Chrome, входит в Bitrix и включает `input.titlo-skip` для найденной строки по `product_id`. Флаг `mark_in_table` становится `true` только после того, как в той же строке кнопка `input[value="Сгенерировать"]` получила атрибут `disabled`; между товарами страница обновляется.
-- `api/routers/vilmed.py` управляет семью сценариями через отдельные start/stop/status endpoint и `shared.job_manager.JobManager`; прогресс направляется в панель «Вывод модулей».
-- `templates/dashboard.html` содержит вкладки семи сценариев карточки «Описание товаров vilmed», включая «Отметка в таблице».
-- Сценарии используют существующие поля `score_before`, `reach_before`, `density_before`, `score_after`, `reach_after`, `density_after`, `score_delta`, `select_imp_words`, `html_desc`, `desc_status` и `mark_in_table` без изменения схемы базы данных.
-- Тесты Vilmed покрывают все семь сценариев офлайн, без внешних запросов к сайтам или анализатору.
+- `api/routers/vilmed.py` управляет восемью сценариями через отдельные start/stop/status endpoint и `shared.job_manager.JobManager`; прогресс направляется в панель «Вывод модулей».
+- `templates/dashboard.html` содержит вкладки восьми сценариев карточки «Описание товаров vilmed»; первой расположена вкладка «Код URL».
+- Сценарии используют существующие поля `score_before`, `reach_before`, `density_before`, `score_after`, `reach_after`, `density_after`, `score_delta`, `select_imp_words`, `html_desc`, `desc_status`, `mark_in_table` и `url_status` без изменения схемы базы данных.
+- Тесты Vilmed покрывают сценарии обработки таблицы офлайн, без внешних запросов к сайтам или анализатору.
 
 ## Общие компоненты
 
