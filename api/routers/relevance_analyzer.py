@@ -22,7 +22,7 @@ WORK_TYPE = 'relevance_analyzer'
 
 
 def _run_job(config: dict[str, object]) -> str:
-    """Запускает анализ в отдельном временном каталоге и пакует четыре отчёта."""
+    """Запускает анализ в отдельном временном каталоге и пакует пять отчётов."""
     print('[RELEVANCE_ANALYZER][INPUT][START] Проверка параметров запуска.', flush=True)
     result = run_analysis(config)
     request_id = str(uuid.uuid4())
@@ -30,7 +30,7 @@ def _run_job(config: dict[str, object]) -> str:
     if not temp_dir:
         raise RuntimeError('Не удалось подготовить временное хранилище результата.')
     try:
-        print('[RELEVANCE_ANALYZER][EXPORT][START] Формирование четырёх XLSX-отчётов.', flush=True)
+        print('[RELEVANCE_ANALYZER][EXPORT][START] Формирование пяти XLSX-отчётов.', flush=True)
         report_paths = export_xlsx(result, temp_dir)
         archive_path = Path(temp_dir) / 'result.zip'
         with zipfile.ZipFile(archive_path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:

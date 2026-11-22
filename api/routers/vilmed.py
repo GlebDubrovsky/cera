@@ -351,9 +351,11 @@ _PRODUCT_DESCRIPTION_GET_HTML_JOB_ID = "vilmed_product_desc_get_html"
 
 @router.post("/api/vilmed/product-description-get-html/start")
 async def start_vilmed_product_description_get_html(
-    request: Request, log_id: str = ""
+    request: Request,
+    log_id: str = "",
+    worker_count: int = Query(default=1, ge=1, le=5),
 ) -> dict[str, object]:
-    """Запускает генерацию HTML-описаний товаров Vilmed."""
+    """Запускает генерацию HTML-описаний с числом потоков от одного до пяти."""
     engine = getattr(request.app.state, "database_engine", None)
     manager = getattr(request.app.state, "job_manager", None)
     if engine is None:
@@ -366,6 +368,7 @@ async def start_vilmed_product_description_get_html(
         log_id,
         run_vilmed_product_desc_get_html,
         engine,
+        worker_count,
     ):
         raise HTTPException(status_code=409, detail="Сценарий уже выполняется или останавливается.")
     return {"started": True, **manager.get_status(_PRODUCT_DESCRIPTION_GET_HTML_JOB_ID)}
@@ -373,7 +376,7 @@ async def start_vilmed_product_description_get_html(
 
 @router.post("/api/vilmed/product-description-get-html/stop")
 async def stop_vilmed_product_description_get_html(request: Request) -> dict[str, object]:
-    """Запрашивает остановку после завершения текущего запроса к модели."""
+    """Останавливает запуск после завершения запросов уже выполняемой партии."""
     manager = getattr(request.app.state, "job_manager", None)
     if manager is None:
         raise HTTPException(status_code=503, detail="Менеджер фоновых задач недоступен.")

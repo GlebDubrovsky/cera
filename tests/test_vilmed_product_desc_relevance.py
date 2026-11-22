@@ -299,6 +299,35 @@ class ProductDescriptionRelevanceTests(unittest.TestCase):
         self.assertEqual(result["error_count"], 0)
         self.assertEqual(maximum_active_count, 3)
 
+    def test_refills_a_free_worker_before_slow_analysis_finishes(self) -> None:
+        for row_id in range(1, 4):
+            self.add_product(
+                row_id, keyword=f"keyword {row_id}",
+                yandex=f'["https://competitor.test/{row_id}"]',
+            )
+        slow_analysis_active = threading.Event()
+        refill_event = threading.Event()
+        refilled_while_slow = threading.Event()
+
+        def analysis_runner(config: dict[str, object]) -> SimpleNamespace:
+            phrase = config["phrase"]
+            if phrase == "keyword 2":
+                slow_analysis_active.set()
+                refill_event.wait(timeout=3)
+                slow_analysis_active.clear()
+            elif phrase == "keyword 3":
+                if slow_analysis_active.wait(timeout=3):
+                    refilled_while_slow.set()
+                refill_event.set()
+            return self.analysis_result()
+
+        result = run_product_description_relevance(
+            self.engine, worker_count=2, analysis_runner=analysis_runner,
+        )
+
+        self.assertEqual(result["processed_count"], 3)
+        self.assertTrue(refilled_while_slow.is_set())
+
     def test_worker_count_must_be_between_one_and_five(self) -> None:
         for worker_count in (0, 6):
             with self.subTest(worker_count=worker_count):

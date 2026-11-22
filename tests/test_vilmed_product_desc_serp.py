@@ -266,6 +266,33 @@ class ProductDescriptionsTests(unittest.TestCase):
         self.assertEqual(result["processed_count"], worker_count)
         self.assertEqual(maximum_active_calls, worker_count)
 
+    def test_refills_a_free_worker_before_slow_search_finishes(self) -> None:
+        for row_id in range(1, 4):
+            self.add_product(row_id, f"keyword {row_id}")
+        slow_search_active = threading.Event()
+        refill_event = threading.Event()
+        refilled_while_slow = threading.Event()
+
+        def search_runner(module_id: str, phrases: list[str], top_n: int) -> list[dict[str, object]]:
+            phrase = phrases[0]
+            if phrase == "keyword 2":
+                slow_search_active.set()
+                refill_event.wait(timeout=3)
+                slow_search_active.clear()
+            elif phrase == "keyword 3":
+                if slow_search_active.wait(timeout=3):
+                    refilled_while_slow.set()
+                refill_event.set()
+            return [{"results": [{"url": f"https://{phrase}.test"}], "error": None}]
+
+        result = run_product_descriptions(
+            self.engine, worker_count=2, search_runner=search_runner,
+            request_delay_seconds=0,
+        )
+
+        self.assertEqual(result["processed_count"], 3)
+        self.assertTrue(refilled_while_slow.is_set())
+
     def test_error_limit_scales_with_worker_count(self) -> None:
         worker_count = 2
         for row_id in range(1, 13):
@@ -286,9 +313,13 @@ class ProductDescriptionsTests(unittest.TestCase):
         )
 
         self.assertEqual(result["status"], "stopped")
-        self.assertEqual(result["processed_count"], 5 * worker_count)
-        self.assertEqual(result["error_count"], 5 * worker_count)
-        self.assertEqual(len(calls), 30 * worker_count)
+        threshold = 5 * worker_count
+        self.assertGreaterEqual(result["processed_count"], threshold)
+        self.assertLessEqual(result["processed_count"], threshold + worker_count - 1)
+        self.assertEqual(result["error_count"], result["processed_count"])
+        # One already-running product may finish its remaining search attempts after the breaker trips.
+        self.assertGreaterEqual(len(calls), 6 * threshold)
+        self.assertLessEqual(len(calls), 6 * (threshold + worker_count))
 
 
 if __name__ == "__main__":

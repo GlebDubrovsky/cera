@@ -8,8 +8,6 @@ Google вызывается один раз только если все поп�
 
 from __future__ import annotations
 
-import contextvars
-from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 import threading
 import time
 from typing import Any, Callable
@@ -17,6 +15,7 @@ from typing import Any, Callable
 from sqlalchemy import JSON, Engine, bindparam, text
 
 from modules.xmlriver.service import run_module
+from shared.parallel_tasks import iter_parallel_tasks
 
 TABLE_NAME = "vilmed_description_products"
 MAX_WORKERS = 10
@@ -167,79 +166,65 @@ def run_product_descriptions(
         return row_id, results, False
 
     breaker_reached = False
-    with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="vilmed-serp") as executor:
-        for batch_start in range(0, candidate_count, worker_count):
-            if cancellation.is_set():
-                break
-            batch = candidates[batch_start : batch_start + worker_count]
-            futures = {}
-            for offset, candidate in enumerate(batch):
-                worker_context = contextvars.copy_context()
-                future = executor.submit(
-                    worker_context.run,
-                    search_candidate,
-                    batch_start + offset + 1,
-                    candidate,
-                )
-                futures[future] = candidate
 
-            for future in as_completed(futures):
-                try:
-                    row_id, results, interrupted = future.result()
-                except CancelledError:
-                    continue
-                if interrupted:
-                    continue
+    def process_candidate(item: tuple[int, Any]) -> tuple[Any, dict[str, list[str]], bool]:
+        candidate_index, candidate = item
+        return search_candidate(candidate_index, candidate)
 
-                if results:
-                    assignments = ", ".join(f"{column} = :{column}" for column in results)
-                    statement = text(f"UPDATE {TABLE_NAME} SET {assignments} WHERE row_id = :row_id")
-                    for column in results:
-                        statement = statement.bindparams(bindparam(column, type_=JSON))
-                    with engine.begin() as connection:
-                        connection.execute(statement, {"row_id": row_id, **results})
+    for task_result in iter_parallel_tasks(
+        enumerate(candidates, start=1), worker_count, process_candidate,
+        stop_event=cancellation, thread_name_prefix="vilmed-serp",
+    ):
+        candidate_index, candidate = task_result.item
+        if task_result.error is not None:
+            row_id, results, interrupted = candidate["row_id"], {}, False
+        elif task_result.value is None:
+            row_id, results, interrupted = candidate["row_id"], {}, False
+        else:
+            row_id, results, interrupted = task_result.value
+        if not interrupted:
+            if results:
+                assignments = ", ".join(f"{column} = :{column}" for column in results)
+                statement = text(f"UPDATE {TABLE_NAME} SET {assignments} WHERE row_id = :row_id")
+                for column in results:
+                    statement = statement.bindparams(bindparam(column, type_=JSON))
+                with engine.begin() as connection:
+                    connection.execute(statement, {"row_id": row_id, **results})
 
-                processed_count += 1
-                if results:
-                    consecutive_error_count = 0
-                    outcome = "SUCCESS"
-                else:
-                    consecutive_error_count += 1
-                    outcome = "FAILURE"
+            processed_count += 1
+            if results:
+                consecutive_error_count = 0
+                outcome = "SUCCESS"
+            else:
+                consecutive_error_count += 1
+                outcome = "FAILURE"
 
-                reached_error_limit = consecutive_error_count >= error_limit
-                message = (
-                    f"Обработано {processed_count} из {candidate_count}; "
-                    f"ошибок подряд: {consecutive_error_count} из {error_limit}; потоков: {worker_count}"
-                )
-                if reached_error_limit:
-                    breaker_reached = True
-                    message = f"Остановлено: {error_limit} строк подряд без успешного ответа от Yandex и Google"
-                    cancellation.set()
-                    for pending in futures:
-                        if pending is not future:
-                            pending.cancel()
-                report(
-                    total_count=total_count,
-                    candidate_count=candidate_count,
-                    processed_count=processed_count,
-                    error_count=consecutive_error_count,
-                    message=message,
-                )
+            reached_error_limit = consecutive_error_count >= error_limit
+            message = (
+                f"Обработано {processed_count} из {candidate_count}; "
+                f"ошибок подряд: {consecutive_error_count} из {error_limit}; потоков: {worker_count}"
+            )
+            if reached_error_limit:
+                message = f"Остановлено: {error_limit} строк подряд без успешного ответа от Yandex и Google"
+                cancellation.set()
+            report(
+                total_count=total_count,
+                candidate_count=candidate_count,
+                processed_count=processed_count,
+                error_count=consecutive_error_count,
+                message=message,
+            )
+            print(
+                f"[VILMED_DESCRIPTIONS][PRODUCT][{outcome}] Обработано {processed_count}/{candidate_count}; "
+                f"ошибок подряд: {consecutive_error_count}/{error_limit}.",
+                flush=True,
+            )
+            if reached_error_limit:
                 print(
-                    f"[VILMED_DESCRIPTIONS][PRODUCT][{outcome}] Обработано {processed_count}/{candidate_count}; "
-                    f"ошибок подряд: {consecutive_error_count}/{error_limit}.",
+                    f"[VILMED_DESCRIPTIONS][CIRCUIT_BREAKER][STOPPED] "
+                    f"{error_limit} строк подряд завершились без ответа от обоих провайдеров.",
                     flush=True,
                 )
-                if reached_error_limit:
-                    print(
-                        f"[VILMED_DESCRIPTIONS][CIRCUIT_BREAKER][STOPPED] "
-                        f"{error_limit} строк подряд завершились без ответа от обоих провайдеров.",
-                        flush=True,
-                    )
-
-            if cancellation.is_set():
-                break
 
     final_status = "stopped" if cancellation.is_set() else "completed"
     print(

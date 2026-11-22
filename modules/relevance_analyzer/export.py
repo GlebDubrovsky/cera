@@ -1,4 +1,4 @@
-"""Безопасное формирование четырёх XLSX-отчётов анализатора."""
+"""Безопасное формирование пяти XLSX-отчётов анализатора."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ TITLE = 'Анализ релевантности — Титло'
 REPORTS = (
     'Рекомендации TLP и проверка на спам.xlsx',
     'Топ лист фраз (TLP).xlsx',
+    'Топ лист фраз (TLP, главные словоформы).xlsx',
     'Топ лист словосочетаний (TLPs).xlsx',
     'Проанализированные сайты.xlsx',
 )
@@ -57,21 +58,42 @@ def build_recommendations(result: Relevance) -> list[list[Any]]:
     ]
 
 
+def _build_tlp_row(word: str, form: dict[str, Any], word_count: int) -> list[Any]:
+    frequency = form['total_repeat_main_page']
+    tf, idf = _tf_idf_for_target(frequency, word_count)
+    return [
+        word, round(form['tf'], 4), round(tf, 4), round(form['tf'] * form['idf'], 4),
+        round(tf * idf, 4), f"{form['number_occurrences']} {_occurrence_text(form['occurrences'])}",
+        form['re_spam'], form['avg_in_total_competitors'], frequency, form['avg_in_text'],
+        form['repeat_in_text_main_page'], form['avg_in_link'], form['repeat_in_link_main_page'],
+    ]
+
+
 def build_tlp(result: Relevance) -> list[list[Any]]:
+    """Формирует прежний TLP: отдельная строка для каждой словоформы."""
     rows = []
     word_count = max(result.count_words_in_my_page, 1)
     for word_form in result.word_forms.values():
-        for word, form in word_form.items():
-            if word == 'total':
-                continue
-            frequency = form['total_repeat_main_page']
-            tf, idf = _tf_idf_for_target(frequency, word_count)
-            rows.append([
-                word, round(form['tf'], 4), round(tf, 4), round(form['tf'] * form['idf'], 4),
-                round(tf * idf, 4), f"{form['number_occurrences']} {_occurrence_text(form['occurrences'])}",
-                form['re_spam'], form['avg_in_total_competitors'], frequency, form['avg_in_text'],
-                form['repeat_in_text_main_page'], form['avg_in_link'], form['repeat_in_link_main_page'],
-            ])
+        rows.extend(
+            _build_tlp_row(word, form, word_count)
+            for word, form in word_form.items()
+            if word != 'total'
+        )
+    return sorted(rows, key=lambda row: -row[1])
+
+
+def build_tlp_main_forms(result: Relevance) -> list[list[Any]]:
+    """Формирует по одной строке на группу, используя представителя и агрегат группы."""
+    rows = []
+    word_count = max(result.count_words_in_my_page, 1)
+    for word_form in result.word_forms.values():
+        representative = next((word for word in word_form if word != 'total'), None)
+        if representative is None:
+            continue
+        aggregate = word_form.get('total')
+        if aggregate is None:
+            raise ValueError('У группы словоформ отсутствуют агрегированные показатели.')
+        rows.append(_build_tlp_row(representative, aggregate, word_count))
     return sorted(rows, key=lambda row: -row[1])
 
 
@@ -123,13 +145,17 @@ def export_xlsx(result: Relevance, out_dir: str | Path) -> list[Path]:
     """Записывает отдельные исходные отчёты и возвращает их пути."""
     output_dir = Path(out_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    tlp_headers = [
+        'Слова', 'TF-IDF ТОП', 'TF-IDF ваш сайт', 'BM25 ТОП', 'BM25 ваш сайт', 'Пересечение', 'Переспам',
+        'Среднее количество повторений в тексте и ссылках', 'Общее количество повторений в тексте и ссылках',
+        'Среднее количество повторений в тексте', 'Количество повторений в тексте',
+        'Среднее количество повторений в ссылках', 'Количество повторений в ссылках',
+    ]
     report_data = [
         (['Слово', 'Tf', 'Среднее кол-во повторений у конкурентов', 'Количество у вас на странице',
           'Рекомендуемый диапазон', 'Уровень спама', 'Добавить', 'Удалить'], build_recommendations(result), 1),
-        (['Слова', 'TF-IDF ТОП', 'TF-IDF ваш сайт', 'BM25 ТОП', 'BM25 ваш сайт', 'Пересечение', 'Переспам',
-          'Среднее количество повторений в тексте и ссылках', 'Общее количество повторений в тексте и ссылках',
-          'Среднее количество повторений в тексте', 'Количество повторений в тексте',
-          'Среднее количество повторений в ссылках', 'Количество повторений в ссылках'], build_tlp(result), 0),
+        (tlp_headers, build_tlp(result), 0),
+        (tlp_headers, build_tlp_main_forms(result), 0),
         (['Фраза', 'TF-IDF ТОП', 'TF-IDF ваш сайт', 'BM25 ТОП', 'BM25 ваш сайт', 'Кол-во сайтов',
           'Медианное вхождение', 'Среднее', 'На нашем сайте'], build_tlps(result), 0),
         (['Позиция в топе', 'Посадочная страница', 'Общий балл', 'Охват по всем важным словам',

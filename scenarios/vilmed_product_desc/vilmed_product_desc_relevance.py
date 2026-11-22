@@ -6,12 +6,10 @@
 """
 from __future__ import annotations
 
-import contextvars
 import ipaddress
 import json
 import re
 import threading
-from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 from typing import Any, Callable, Mapping
 from urllib.parse import quote, urlparse, urlsplit, urlunsplit
 
@@ -19,6 +17,7 @@ from sqlalchemy import Engine, text
 
 from config.config import RELEVANCE_AGGREGATOR_DOMAINS, RELEVANCE_EXCLUDED_WORDS
 from modules.relevance_analyzer import run_analysis
+from shared.parallel_tasks import iter_parallel_tasks
 
 TABLE_NAME = "vilmed_description_products"
 MAX_WORKERS = 5
@@ -208,43 +207,47 @@ def run_product_description_relevance(
         except Exception as error:
             return row_id, None, 0, type(error).__name__, False
 
-    with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="vilmed-relevance") as executor:
-        for batch_start in range(0, candidate_count, worker_count):
-            if cancellation.is_set():
-                break
-            batch = candidates[batch_start:batch_start + worker_count]
-            futures = {}
-            for offset, row in enumerate(batch):
-                context = contextvars.copy_context()
-                future = executor.submit(context.run, analyze_candidate, batch_start + offset + 1, row)
-                futures[future] = row
-            for future in as_completed(futures):
-                try:
-                    row_id, values, word_count, failure, interrupted = future.result()
-                except CancelledError:
-                    continue
-                if interrupted:
-                    continue
-                processed_count += 1
-                outcome = "SUCCESS"
-                if failure is None and values is not None:
-                    assignments = "score_before = :score, reach_before = :reach, density_before = :density"
-                    if "important_words" in values:
-                        assignments += ", important_words = :important_words"
-                    try:
-                        with engine.begin() as connection:
-                            connection.execute(text(f"UPDATE {TABLE_NAME} SET {assignments} WHERE row_id = :row_id"), values)
-                    except Exception as error:
-                        failure = type(error).__name__
-                if failure is not None:
-                    error_count += 1
-                    outcome = "FAILURE"
-                    print(f"[VILMED_PRODUCT_DESC_RELEVANCE][ANALYSIS][FAILURE] row_id={row_id}; ошибка: {failure}.", flush=True)
-                else:
-                    print(f"[VILMED_PRODUCT_DESC_RELEVANCE][ANALYSIS][SUCCESS] row_id={row_id}; важных слов: {word_count}.", flush=True)
-                report(total_count=total_count, candidate_count=candidate_count, processed_count=processed_count,
-                       error_count=error_count, message=f"Обработано {processed_count} из {candidate_count}; ошибок: {error_count}; потоков: {worker_count}")
-                print(f"[VILMED_PRODUCT_DESC_RELEVANCE][PRODUCT][{outcome}] Обработано {processed_count}/{candidate_count}; row_id={row_id}; ошибок: {error_count}.", flush=True)
+    def process_candidate(item: tuple[int, Mapping[str, Any]]) -> tuple[Any, dict[str, Any] | None, int, str | None, bool]:
+        index, row = item
+        return analyze_candidate(index, row)
+
+    for task_result in iter_parallel_tasks(
+        enumerate(candidates, start=1), worker_count, process_candidate,
+        stop_event=cancellation, thread_name_prefix="vilmed-relevance",
+    ):
+        index, row = task_result.item
+        if task_result.error is not None:
+            row_id, values, word_count, failure, interrupted = (
+                row["row_id"], None, 0, type(task_result.error).__name__, False,
+            )
+        elif task_result.value is None:
+            row_id, values, word_count, failure, interrupted = (
+                row["row_id"], None, 0, "RuntimeError", False,
+            )
+        else:
+            row_id, values, word_count, failure, interrupted = task_result.value
+        if interrupted:
+            continue
+        processed_count += 1
+        outcome = "SUCCESS"
+        if failure is None and values is not None:
+            assignments = "score_before = :score, reach_before = :reach, density_before = :density"
+            if "important_words" in values:
+                assignments += ", important_words = :important_words"
+            try:
+                with engine.begin() as connection:
+                    connection.execute(text(f"UPDATE {TABLE_NAME} SET {assignments} WHERE row_id = :row_id"), values)
+            except Exception as error:
+                failure = type(error).__name__
+        if failure is not None:
+            error_count += 1
+            outcome = "FAILURE"
+            print(f"[VILMED_PRODUCT_DESC_RELEVANCE][ANALYSIS][FAILURE] row_id={row_id}; ошибка: {failure}.", flush=True)
+        else:
+            print(f"[VILMED_PRODUCT_DESC_RELEVANCE][ANALYSIS][SUCCESS] row_id={row_id}; важных слов: {word_count}.", flush=True)
+        report(total_count=total_count, candidate_count=candidate_count, processed_count=processed_count,
+               error_count=error_count, message=f"Обработано {processed_count} из {candidate_count}; ошибок: {error_count}; потоков: {worker_count}")
+        print(f"[VILMED_PRODUCT_DESC_RELEVANCE][PRODUCT][{outcome}] Обработано {processed_count}/{candidate_count}; row_id={row_id}; ошибок: {error_count}.", flush=True)
 
     final_status = "stopped" if cancellation.is_set() else "completed"
     print(f"[VILMED_PRODUCT_DESC_RELEVANCE][FINISH][{'STOPPED' if final_status == 'stopped' else 'SUCCESS'}] Обработано: {processed_count}; ошибок: {error_count}; всего подходящих: {candidate_count}.", flush=True)

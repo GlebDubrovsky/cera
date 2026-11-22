@@ -1207,11 +1207,21 @@
                 </div>
                 <div class="tab-pane fade" id="vilmed-get-html-pane" role="tabpanel" aria-labelledby="vilmed-get-html-tab">
                     <div class="alert alert-primary mb-3" role="note">
-                        <strong>Что делает:</strong> генерирует HTML-описание товара по выбранным важным словам; некорректный ответ модели запрашивается повторно до 3 раз.<br>
-                        <strong>Условие:</strong> <code>desc_status</code> равен <code>missing</code>, заполнен и корректен <code>select_imp_words</code>, а у товара есть <code>url</code> и <code>product_name</code>. После 5 ошибок товаров подряд сценарий останавливается.<br>
+                        <strong>Что делает:</strong> генерирует HTML-описание товара по выбранным важным словам; ответ должен начинаться с <code>&lt;article class="vmd-desc"&gt;</code> и заканчиваться <code>&lt;/article&gt;</code>. Некорректный ответ запрашивается повторно до 3 раз.<br>
+                        <strong>Условие:</strong> <code>desc_status</code> равен <code>missing</code>, заполнен и корректен <code>select_imp_words</code>, а у товара есть <code>url</code> и <code>product_name</code>. Можно выбрать от 1 до 5 потоков; после 5 ошибок подряд сценарий прекращает запуск следующих партий.<br>
                         <strong>Изменяет:</strong> записывает HTML в <code>html_desc</code>; <code>desc_status</code> остаётся <code>missing</code> до успешной вставки в админ-панель.
                     </div>
-                    <div class="d-flex flex-wrap gap-2 mb-3">
+                    <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+                        <div>
+                            <label class="form-label mb-1" for="vilmed-get-html-workers">Потоки (1–5)</label>
+                            <select class="form-select" id="vilmed-get-html-workers" aria-label="Количество потоков генерации HTML">
+                                <option value="1" selected>1</option>
+                                <option value="2">2</option>
+                                <option value="3">3</option>
+                                <option value="4">4</option>
+                                <option value="5">5</option>
+                            </select>
+                        </div>
                         <button class="btn btn-primary" id="vilmed-get-html-start" type="button">Запустить</button>
                         <button class="btn btn-outline-danger" id="vilmed-get-html-stop" type="button" disabled>Остановить</button>
                         <span class="badge text-bg-secondary align-self-center" id="vilmed-get-html-status">Ожидает запуска</span>
@@ -1963,6 +1973,7 @@
         (() => {
             const startButton = document.getElementById('vilmed-get-html-start');
             const stopButton = document.getElementById('vilmed-get-html-stop');
+            const workerSelect = document.getElementById('vilmed-get-html-workers');
             const statusBadge = document.getElementById('vilmed-get-html-status');
             const counts = document.getElementById('vilmed-get-html-counts');
             const progress = document.getElementById('vilmed-get-html-progress');
@@ -1983,6 +1994,7 @@
                 const processed = Number(data.processed_count || 0);
                 const percent = candidates ? Math.min(100, Math.round(processed * 100 / candidates)) : 0;
                 startButton.disabled = active;
+                workerSelect.disabled = active;
                 stopButton.disabled = data.status !== 'running';
                 statusBadge.textContent = statusLabels[data.status] || data.status;
                 statusBadge.className = `badge align-self-center ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
@@ -2023,7 +2035,11 @@
                     activeLogStream = null;
                 });
                 try {
-                    renderStatus(await request(`start?log_id=${encodeURIComponent(logId)}`, 'POST'));
+                    const parameters = new URLSearchParams({
+                        log_id: logId,
+                        worker_count: workerSelect.value
+                    });
+                    renderStatus(await request(`start?${parameters}`, 'POST'));
                     await refreshStatus();
                 } catch (error) {
                     if (activeLogStream) activeLogStream.close();
