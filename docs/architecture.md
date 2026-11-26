@@ -10,7 +10,7 @@
 | `api/routers/` | HTTP/UI-адаптеры: принимают запрос, преобразуют ввод/вывод и вызывают логику приложения. Здесь не размещается основная логика возможностей. |
 | `modules/` | Функциональные возможности продукта, сгруппированные по назначению или сервису. Ядро должно иметь вызываемую из Python точку входа и не зависеть от FastAPI. |
 | `shared/` | Общие инфраструктурные компоненты и утилиты, которые действительно используются несколькими возможностями. Это не место для логики, специфичной одной функции продукта. |
-| `scenarios/` | Кодовые сценарии, координирующие функциональные модули и общие утилиты через Python-точки входа; содержит NEWS-сценарий и сценарий обработки таблицы Vilmed в `scenarios/vilmed_product_desc/`. |
+| `scenarios/` | Кодовые сценарии, координирующие функциональные модули и общие утилиты через Python-точки входа; содержит сценарии NEWS, заполнения анонсов ALMAMED и обработки таблицы Vilmed в `scenarios/vilmed_product_desc/`. |
 | `config/` | Общая конфигурация приложения. Настройки конкретной возможности или сервиса хранятся рядом с её кодом. Секреты читаются из окружения; не записывать их в документацию. |
 | `tests/` | Автоматические тесты и отдельно расположенные ручные инструменты запуска. |
 | `templates/`, `static/` | HTML-шаблоны и статические ресурсы пользовательского интерфейса. |
@@ -21,43 +21,49 @@
 
 ### `modules/xmlriver/`
 
-- `service.py:run_module` — общий программный запуск XMLRiver-возможности; проверяет входные данные и конфигурацию, затем вызывает функцию из реестра. Для TOP выдачи доступны ID `serp` (Yandex) и `google_serp` (Google).
+- `service.py:run_module` — общий программный запуск XMLRiver-возможности; проверяет фразы, настройки и геолокацию, затем вызывает функцию из реестра. `settings` и `location_code` необязательны: без них XMLRiver использует кабинетные параметры; локация сверяется со справочником России и передаётся как `regions`, `lr` или `loc`. Для TOP выдачи доступны ID `serp` (Yandex) и `google_serp` (Google).
 - `registry.py` — сопоставляет идентификаторы `frequency`, `popular`, `serp`, `google_serp` с функциями сбора данных.
 - `xmlriver_frequency.py`, `xmlriver_popular.py`, `xmlriver_serp.py`, `xmlriver_google_serp.py` — реализации отдельных операций с XMLRiver.
-- `settings.py` — настройки именно XMLRiver, включая независимые параметры поисковой выдачи Yandex и Google.
+- `options.py`, `locations.py`, `locations.json` — описания совместимых параметров и отдельные российские справочники геолокаций Wordstat/Yandex и Google.
+- `settings.py` — настройки XMLRiver; простой режим интерфейса не передаёт overrides и использует настройки кабинета.
 - `export.py` — формирование XLSX-результатов.
 - `api/routers/xmlriver.py` — HTTP-адаптер: UI-маршруты принимают фразы и возвращают XLSX; `POST /api/xmlriver/google_serp` принимает JSON `{\"phrases\": [...], \"top_n\": 10|20|30}` и возвращает результаты.
 
-Для прямого вызова из другого Python-кода используй `modules.xmlriver.service.run_module`, например `run_module("google_serp", phrases, top_n=20)`, а не HTTP-запрос к собственному приложению.
+- `api/routers/xmlriver.py` — HTTP-адаптер: UI-маршруты принимают фразы и возвращают XLSX; вкладки переключаются между простым/детальным режимами; `GET /api/xmlriver/options/{module_id}` отдаёт совместимые поля и российские геолокации. Google JSON API принимает необязательные `settings` и `location_code`.
+
+Для прямого вызова из другого Python-кода используй `modules.xmlriver.service.run_module`, например `run_module("google_serp", phrases, top_n=20, location_code=2643)`. `settings` и `location_code` можно опустить — тогда значения берутся из кабинета XMLRiver.
 
 ### `modules/relevance_analyzer/`
 
-- `service.py:run_analysis` — публичный вход для прямого Python-вызова; принимает проверенную конфигурацию и возвращает объект `Relevance` с рассчитанной статистикой.
+- `service.py:run_analysis` — публичный вход для прямого Python-вызова; принимает проверенную конфигурацию и возвращает объект `Relevance` с рассчитанной статистикой. Для каждого запуска автоматически применяет `RELEVANCE_EXCLUDED_WORDS` из `config/config.py`; `list_words` может дополнять этот список для программных вызовов.
 - `config_input.py` — чтение исходного TXT-формата и JSON-конфигураций.
 - `relevance.py`, `text_analyzer.py`, `morph.py`, `stopwords.py` — независимое от FastAPI ядро анализа и нормализации.
-- `export.py:export_xlsx` — формирует четыре XLSX-отчёта; строки экранируются от формул.
-- `api/routers/relevance_analyzer.py` — веб-адаптер запуска и скачивания ZIP-архива; внешние URL и перенаправления проверяются перед загрузкой.
+- `export.py:export_xlsx` — формирует пять XLSX-отчётов; строки экранируются от формул.
+- `api/routers/relevance_analyzer.py` — веб-адаптер ручного запуска и скачивания ZIP-архива; оба режима сохраняют один состав архива.
 
-Для Python-сценария вызывай `modules.relevance_analyzer.run_analysis(config)` напрямую. Веб-путь: `/relevance-analyzer` → `run_analysis` → четыре XLSX-файла в ZIP.
+Для прямого анализа списка сайтов вызывай `modules.relevance_analyzer.run_analysis(config)`. Для поиска конкурентов через SERP используй `scenarios.run_relevance_from_serp(config, search_engine="yandex"|"google", location_code=..., top_n=10|20|30)`. Сценарий исключает агрегаторы из `RELEVANCE_AGGREGATOR_DOMAINS`, дубли, целевую страницу и некорректные URL; если остаётся меньше пяти конкурентов, завершает запуск с `RelevanceSERPError`. Веб-путь: `/relevance-analyzer` (список сайтов) или `/relevance-analyzer/serp` (поиск по фразе) → общий экспорт пяти XLSX в ZIP.
 
 ### `modules/openai_api/`
 
-- `service.py:chat_completion` — публичный независимый от FastAPI клиент OpenAI Chat Completions; принимает OpenAI-совместимый формат, отправляет HTTPS-запрос и возвращает JSON API.
-- `settings.py` — читает `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` и `OPENAI_TIMEOUT_SECONDS` из окружения; ключ не логируется.
-- `api/routers/openai_api.py` — REST-адаптер `POST /api/openai/chat/completions`; сетевой вызов выполняется вне event loop. Endpoint не требует клиентского токена и должен быть доступен только из доверенной сети.
-- `templates/dashboard.html` — форма отправки запроса с настройкой температуры и максимальной длины ответа.
+- `service.py:chat_completion` — публичный независимый от FastAPI клиент OpenAI Chat Completions; поддерживает выбор `provider_id` и модели, сохраняя настройки температуры, токенов и reasoning.
+- `retry.py:chat_completion_with_retries` — общий обёрточный инструмент с ограниченным экспоненциальным ожиданием: повторяет временные сетевые/серверные ошибки и ответы, отклонённые переданным валидатором; постоянные ошибки API, конфигурации и входных данных не повторяет. Пока используется только сценарием `product_anons_maker` как пилот.
+- `service.py:list_models` — получает доступные модели из OpenAI-совместимого endpoint `/models` с серверным ключом.
+- `settings.py:list_providers` — читает список провайдеров и их безопасные для UI названия/модели по умолчанию из окружения; ключи остаются только на сервере.
+- `api/routers/openai_api.py` — REST-адаптер настроек провайдеров и моделей плюс `POST /api/openai/chat/completions`; сетевые вызовы выполняются вне event loop.
+- `templates/dashboard.html` — форма выбора провайдера и загружаемых у него моделей, настройки температуры/токенов/reasoning и системной инструкции.
 
-Для прямого вызова из Python используй `modules.openai_api.chat_completion(messages, model=..., temperature=...)`. `OPENAI_BASE_URL` можно настроить на сервер OpenAI или совместимый API. Ключ провайдера хранится только в `.env` на сервере.
+Для одного провайдера совместимы переменные `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`; адрес PlusVibe API задаётся как `https://plusvibeapi.ru/v1`. Для нескольких провайдеров укажи идентификаторы через `OPENAI_PROVIDERS=plusvibeapi,other`, выбери `OPENAI_DEFAULT_PROVIDER=plusvibeapi` и задай для каждого префикс `OPENAI_PROVIDER_<ID>_` с полями `API_KEY`, `BASE_URL`, `MODEL`, необязательно `NAME`. В Python вызывай `modules.openai_api.chat_completion(messages, provider_id="plusvibeapi", model="...")` для одиночного запроса или `modules.openai_api.chat_completion_with_retries(messages, response_validator=..., provider_id="plusvibeapi", model="...")` для ограниченных повторов и проверки текста ответа; доступные модели можно получить через `modules.openai_api.list_models("plusvibeapi")`. Ключи хранятся только в `.env` на сервере.
 
 ### `modules/xmlstock/`
 
-- `service.py:request_xmlstock` — публичный независимый от FastAPI клиент для Яндекс XML Proxy, Яндекс Live, Google XML Search и Яндекс Wordstat; возвращает HTTP-статус, тип содержимого и тело ответа.
+- `service.py:request_xmlstock` — публичный независимый от FastAPI клиент одного инструмента; возвращает HTTP-статус, тип содержимого и тело ответа.
+- `service.py:request_xmlstock_batch` — публичная последовательная обработка списка до 1000 фраз с отдельным результатом или ошибкой для каждой; использует общий клиент и сохраняет частичные результаты.
 - `validation.py` — фиксированные endpoint, режимы, HTTP-методы и документированные параметры с проверкой форматов и диапазонов.
 - `settings.py` — читает `XMLSTOCK_USER`, `XMLSTOCK_KEY` и `XMLSTOCK_TIMEOUT_SECONDS` из серверного окружения; учётные данные не передаются из браузера и не выводятся в логах.
-- `api/routers/xmlstock.py` — REST-адаптер `POST /api/xmlstock/{tool}`; запускает общий клиент вне event loop. Endpoint следует выставлять только во внутреннюю/доверенную сеть, так как запросы расходуют квоту аккаунта.
-- `templates/dashboard.html` — карточка с вкладками четырёх инструментов; ответ провайдера выводится как текст.
+- `api/routers/xmlstock.py` — REST-адаптер одиночного `POST /api/xmlstock/{tool}` и пакетного multipart `POST /api/xmlstock/{tool}/batch`; XLSX разбирается через общий `shared.phrase_import`.
+- `templates/dashboard.html` — вкладки четырёх инструментов с переключением упрощённого/детального режима, textarea и загрузкой XLSX; результаты отображаются отдельно для каждой фразы.
 
-Для прямого вызова из Python используй `modules.xmlstock.request_xmlstock(tool, params, output_format=..., method=...)`. XML Proxy поддерживает GET/POST; остальные инструменты — GET. Wordstat всегда возвращает JSON.
+Для прямого вызова из Python используй `modules.xmlstock.request_xmlstock(tool, params, output_format=..., method=...)` для одного запроса или `modules.xmlstock.request_xmlstock_batch(tool, phrases, params, output_format=..., method=...)` для списка. XML Proxy поддерживает GET/POST; остальные инструменты — GET. Wordstat всегда возвращает JSON, а `regionsTree` остаётся одиночным запросом без фразы. API следует выставлять только во внутреннюю/доверенную сеть, так как запросы расходуют квоту аккаунта.
 
 ### `modules/vilmed/`
 
@@ -83,9 +89,15 @@
 
 ### `scenarios/auto_news_meta_tags.py`
 
-- `run_auto_news_meta_tags(urls)` — публичный сценарий: получает список URL, собирает заголовок и основной текст через `shared.page_content`, подставляет их в `shared/prompts/auto_news_meta_tags.md`, вызывает `modules.openai_api.chat_completion` и возвращает результат отдельно для каждой страницы.
+- `run_auto_news_meta_tags(urls)` — публичный сценарий: получает список URL, собирает заголовок и основной текст через `shared.page_content`, подставляет их в `shared/prompts/prompt_auto_news_meta_tags.md`, вызывает `modules.openai_api.chat_completion` и возвращает результат отдельно для каждой страницы.
 - `api/routers/auto_news_meta_tags.py` — интерфейсный адаптер `/auto-landings/meta-tags-news`; успешные ответы сохраняются как отдельные TXT-файлы с безопасными именами по заголовкам и выдаются одним ZIP-архивом.
 - `templates/dashboard.html` — карточка «Авто лендинги» и вкладка «Мета-теги NEWS» для запуска сценария.
+
+### `scenarios/product_anons_maker/`
+
+- `product_anons_maker.py:run_product_anons_maker(...)` — публичный сценарий подготовки товарных анонсов; принимает необязательные `stop_event` и `progress_callback`, чтобы прямые вызовы оставались возможны, а интерфейс мог остановить обработку между операциями и показывать прогресс.
+- `api/routers/product_anons_maker.py` — запускает сценарий через общий `JobManager`, отдаёт состояние, принимает запрос остановки и формирует TXT-файл после успешного завершения.
+- `templates/dashboard.html` — карточка ALMAMED блокирует повторный запуск, показывает состояние/прогресс, предоставляет остановку и подключает этапный SSE-журнал.
 
 ### `scenarios/vilmed_product_desc/`
 

@@ -22,6 +22,15 @@
             opacity: 0.6;
             cursor: wait;
         }
+
+        .module-description {
+            overflow-wrap: anywhere;
+        }
+
+        .module-description code {
+            color: inherit;
+            font-weight: inherit;
+        }
     </style>
 </head>
 
@@ -245,6 +254,7 @@
                                     const processed = Number(data.processed_count || 0);
                                     const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
                                     submit.disabled = active;
+                    loader.hidden = !active;
                                     stop.disabled = data.status !== 'running';
                                     state.textContent = labels[data.status] || data.status;
                                     state.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
@@ -292,6 +302,7 @@
                                         return;
                                     }
                                     submit.disabled = true;
+                    loader.hidden = false;
                                     stop.disabled = true;
                                     result.replaceChildren();
                                     progress.style.width = '0%';
@@ -329,6 +340,7 @@
                                         if (logStream) { logStream.close(); logStream = null; }
                                         logStatus.textContent = 'ошибка';
                                         submit.disabled = false;
+                        loader.hidden = true;
                                         stop.disabled = true;
                                         state.textContent = labels.failed;
                                         state.className = 'badge text-bg-danger';
@@ -358,28 +370,113 @@
                 <h5 class="mb-0">Анализ релевантности</h5>
             </div>
             <div class="card-body">
-                <p class="text-muted">Сравни текст целевой страницы с конкурентами. После обработки скачай архив с четырьмя XLSX-отчётами.</p>
-                <form hx-post="/relevance-analyzer" hx-target="#relevance-analyzer-result" hx-swap="innerHTML"
-                    hx-encoding="multipart/form-data" enctype="multipart/form-data">
-                    <label class="form-label" for="relevance-link">Целевая страница</label>
-                    <input class="form-control mb-3" id="relevance-link" name="link" type="url" placeholder="https://example.com/page" required>
-                    <label class="form-label" for="relevance-phrase">Ключевая фраза (для справки)</label>
-                    <input class="form-control mb-3" id="relevance-phrase" name="phrase" maxlength="300">
-                    <label class="form-label" for="relevance-sites">Сайты-конкуренты — по одному URL на строку (от 1 до 50)</label>
-                    <textarea class="form-control mb-3" id="relevance-sites" name="sites_text" rows="5" placeholder="https://competitor.example/page" required></textarea>
-                    <label class="form-label" for="relevance-separator">Минимальная длина слова</label>
-                    <input class="form-control mb-3" id="relevance-separator" name="separator" type="number" min="1" max="12" value="3" required>
-                    <div class="form-check mb-3">
-                        <input class="form-check-input" id="relevance-conjunctions" name="conjunctions" type="checkbox" value="true">
-                        <label class="form-check-label" for="relevance-conjunctions">Учитывать союзы, предлоги и местоимения</label>
+                <p class="text-muted">Сравни текст целевой страницы с конкурентами. После обработки скачай архив с пятью XLSX-отчётами.</p>
+                <ul class="nav nav-tabs mb-3" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="relevance-sites-tab" data-bs-toggle="tab" data-bs-target="#relevance-sites-pane" type="button" role="tab" aria-controls="relevance-sites-pane" aria-selected="true">По списку сайтов</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="relevance-serp-tab" data-bs-toggle="tab" data-bs-target="#relevance-serp-pane" type="button" role="tab" aria-controls="relevance-serp-pane" aria-selected="false">По ключевой фразе</button>
+                    </li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="relevance-sites-pane" role="tabpanel" aria-labelledby="relevance-sites-tab" tabindex="0">
+                        <form hx-post="/relevance-analyzer" hx-target="#relevance-analyzer-result" hx-swap="innerHTML">
+                            <label class="form-label" for="relevance-link">Целевая страница</label>
+                            <input class="form-control mb-3" id="relevance-link" name="link" type="url" placeholder="https://example.com/page" required>
+                            <label class="form-label" for="relevance-phrase">Ключевая фраза (для справки)</label>
+                            <input class="form-control mb-3" id="relevance-phrase" name="phrase" maxlength="300">
+                            <label class="form-label" for="relevance-sites">Сайты-конкуренты — по одному URL на строку (от 1 до 50)</label>
+                            <textarea class="form-control mb-3" id="relevance-sites" name="sites_text" rows="5" placeholder="https://competitor.example/page" required></textarea>
+                            <label class="form-label" for="relevance-separator">Минимальная длина слова</label>
+                            <input class="form-control mb-3" id="relevance-separator" name="separator" type="number" min="1" max="12" value="3" required>
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" id="relevance-conjunctions" name="conjunctions" type="checkbox" value="true">
+                                <label class="form-check-label" for="relevance-conjunctions">Учитывать союзы, предлоги и местоимения</label>
+                            </div>
+                            <button class="btn btn-primary" type="submit">Запустить анализ
+                                <span class="htmx-indicator spinner-border spinner-border-sm ms-2" role="status"></span>
+                            </button>
+                        </form>
                     </div>
-                    <label class="form-label" for="relevance-exclusions">Исключаемые слова — по одному на строку</label>
-                    <textarea class="form-control mb-3" id="relevance-exclusions" name="list_words_text" rows="3" placeholder="бренд&#10;артикул"></textarea>
-                    <button class="btn btn-primary" type="submit">Запустить анализ
-                        <span class="htmx-indicator spinner-border spinner-border-sm ms-2" role="status"></span>
-                    </button>
-                </form>
+                    <div class="tab-pane fade" id="relevance-serp-pane" role="tabpanel" aria-labelledby="relevance-serp-tab" tabindex="0">
+                        <form hx-post="/relevance-analyzer/serp" hx-target="#relevance-serp-result" hx-swap="innerHTML">
+                            <label class="form-label" for="relevance-serp-link">Целевая страница</label>
+                            <input class="form-control mb-3" id="relevance-serp-link" name="link" type="url" placeholder="https://example.com/page" required>
+                            <label class="form-label" for="relevance-serp-phrase">Ключевая фраза</label>
+                            <input class="form-control mb-3" id="relevance-serp-phrase" name="phrase" maxlength="300" required>
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-4">
+                                    <label class="form-label" for="relevance-search-engine">Поисковая система</label>
+                                    <select class="form-select" id="relevance-search-engine" name="search_engine">
+                                        <option value="yandex">Яндекс</option>
+                                        <option value="google">Google</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label" for="relevance-location">Регион</label>
+                                    <select class="form-select" id="relevance-location" name="location_code" required>
+                                        <option value="">Загрузка регионов…</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label" for="relevance-top">Результатов</label>
+                                    <select class="form-select" id="relevance-top" name="top_n">
+                                        <option value="10">ТОП 10</option>
+                                        <option value="20">ТОП 20</option>
+                                        <option value="30">ТОП 30</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <label class="form-label" for="relevance-serp-separator">Минимальная длина слова</label>
+                            <input class="form-control mb-3" id="relevance-serp-separator" name="separator" type="number" min="1" max="12" value="3" required>
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" id="relevance-serp-conjunctions" name="conjunctions" type="checkbox" value="true">
+                                <label class="form-check-label" for="relevance-serp-conjunctions">Учитывать союзы, предлоги и местоимения</label>
+                            </div>
+                            <button class="btn btn-primary" type="submit">Найти конкурентов и запустить анализ
+                                <span class="htmx-indicator spinner-border spinner-border-sm ms-2" role="status"></span>
+                            </button>
+                        </form>
+                        <div id="relevance-serp-result" class="mt-3"></div>
+                    </div>
+                </div>
                 <div id="relevance-analyzer-result" class="mt-3"></div>
+                <script>
+                    (() => {
+                        const engineSelect = document.getElementById('relevance-search-engine');
+                        const locationSelect = document.getElementById('relevance-location');
+                        let requestId = 0;
+
+                        const loadLocations = async () => {
+                            const currentRequest = ++requestId;
+                            const moduleId = engineSelect.value === 'google' ? 'google_serp' : 'serp';
+                            locationSelect.disabled = true;
+                            locationSelect.replaceChildren(new Option('Загрузка регионов…', ''));
+                            try {
+                                const response = await fetch(`/api/xmlriver/options/${moduleId}`);
+                                if (!response.ok) throw new Error('Не удалось загрузить регионы.');
+                                const data = await response.json();
+                                if (currentRequest !== requestId) return;
+                                locationSelect.replaceChildren();
+                                data.locations.forEach((location) => {
+                                    locationSelect.add(new Option(location.name, String(location.code)));
+                                });
+                                const defaultLocation = data.fields.find((field) => field.kind === 'location')?.default;
+                                if (defaultLocation !== undefined) locationSelect.value = String(defaultLocation);
+                            } catch {
+                                if (currentRequest === requestId) {
+                                    locationSelect.replaceChildren(new Option('Не удалось загрузить регионы', ''));
+                                }
+                            } finally {
+                                if (currentRequest === requestId) locationSelect.disabled = false;
+                            }
+                        };
+
+                        engineSelect.addEventListener('change', loadLocations);
+                        loadLocations();
+                    })();
+                </script>
             </div>
         </div>
 
@@ -390,6 +487,13 @@
             <div class="card-body">
                 <p class="text-muted">Запрос отправляется через настроенный OpenAI-совместимый API. Ключ провайдера хранится только на сервере.</p>
                 <form id="openai-form">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-12">
+                            <label class="form-label" for="openai-provider">Поставщик и модель</label>
+                            <select class="form-select" id="openai-provider" required></select>
+                        </div>
+                    </div>
+                    <div id="openai-provider-status" class="form-text mb-3" aria-live="polite"></div>
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label" for="openai-temperature">Температура</label>
@@ -424,6 +528,32 @@
         </section>
 
         <script>
+            (() => {
+                const providerSelect = document.getElementById('openai-provider');
+                const status = document.getElementById('openai-provider-status');
+                providerSelect.disabled = true;
+                status.textContent = 'Загрузка настроенных связок…';
+
+                fetch('/api/openai/providers')
+                    .then(async (response) => {
+                        const providers = await response.json();
+                        if (!response.ok) throw new Error(providers.detail || 'OpenAI API не настроен.');
+                        providers.forEach((provider) => {
+                            const option = new Option(`${provider.name} — ${provider.default_model}`, provider.id);
+                            providerSelect.add(option);
+                        });
+                        status.textContent = providers.length
+                            ? 'Выбери поставщика вместе с закреплённой за ним моделью.'
+                            : 'В .env не настроено ни одной связки поставщик — модель.';
+                    })
+                    .catch((error) => {
+                        status.textContent = error instanceof Error ? error.message : 'Не удалось загрузить настройки API.';
+                    })
+                    .finally(() => {
+                        providerSelect.disabled = false;
+                    });
+            })();
+
             document.getElementById('openai-form').addEventListener('submit', async (event) => {
                 event.preventDefault();
                 const result = document.getElementById('openai-result');
@@ -466,6 +596,7 @@
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
+                            provider_id: document.getElementById('openai-provider').value,
                             temperature: Number(document.getElementById('openai-temperature').value),
                             max_tokens: Number(document.getElementById('openai-max-tokens').value),
                             reasoning_enabled: (() => {
@@ -529,6 +660,294 @@
             </div>
         </section>
 
+        <section class="card shadow-sm mt-4" aria-labelledby="almamed-title">
+            <div class="card-header">
+                <h5 class="mb-0" id="almamed-title">ALMAMED</h5>
+            </div>
+            <div class="card-body">
+                <ul class="nav nav-tabs mb-3" id="almamed-tabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="almamed-product-anons-tab" data-bs-toggle="tab"
+                            data-bs-target="#almamed-product-anons-pane" type="button" role="tab"
+                            aria-controls="almamed-product-anons-pane" aria-selected="true">Заполнение анонсов</button>
+                    </li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="almamed-product-anons-pane" role="tabpanel"
+                        aria-labelledby="almamed-product-anons-tab" tabindex="0">
+                        <form id="almamed-product-anons-form">
+                            <h6>Входные данные</h6>
+                            <div class="row g-3 mb-4">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="almamed-category-url">URL категории</label>
+                                    <input class="form-control" id="almamed-category-url" name="category_url"
+                                        type="url" placeholder="https://almamed.su/category/..." required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="almamed-key-phrase">Ключевая фраза</label>
+                                    <input class="form-control" id="almamed-key-phrase" name="key_phrase" required>
+                                </div>
+                            </div>
+                            <h6>Настройка модуля «Анализ релевантности»</h6>
+                            <div class="row g-3 mb-4">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="almamed-search-engine">Поисковая система</label>
+                                    <select class="form-select" id="almamed-search-engine" name="search_engine">
+                                        <option value="yandex">Яндекс</option>
+                                        <option value="google">Google</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="almamed-location">Регион</label>
+                                    <select class="form-select" id="almamed-location" name="location_code" required></select>
+                                </div>
+                            </div>
+                            <p class="form-text mb-4">Режим — по ключевой фразе; целевая страница — URL категории; ТОП 20; минимальная длина слова — 3; союзы, предлоги и местоимения не учитываются.</p>
+                            <h6>Настройки модуля «OpenAI API»</h6>
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="almamed-provider-model">Поставщик и модель</label>
+                                    <select class="form-select" id="almamed-provider-model" name="provider_model" required></select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label" for="almamed-temperature">Температура</label>
+                                    <select class="form-select" id="almamed-temperature" name="temperature">
+                                        <option>0</option><option>0.2</option><option>0.4</option><option selected>0.7</option>
+                                        <option>0.9</option><option>1</option><option>1.2</option><option>1.5</option><option>2</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label" for="almamed-max-tokens">Максимум токенов</label>
+                                    <select class="form-select" id="almamed-max-tokens" name="max_tokens">
+                                        <option>1024</option><option>2048</option><option selected>4096</option>
+                                        <option>8192</option><option>16384</option><option>32768</option><option>65536</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <p class="form-text">Режим рассуждений — по настройке модели; системная инструкция не задаётся.</p>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <button class="btn btn-primary" id="almamed-product-anons-submit" type="submit">Подготовить анонсы
+                                <span id="almamed-product-anons-loader" class="spinner-border spinner-border-sm ms-2" hidden
+                                    role="status" aria-label="Выполняется"></span>
+                            </button>
+                            <button class="btn btn-outline-danger" id="almamed-product-anons-stop" type="button" disabled>Остановить</button>
+                            <span class="badge text-bg-secondary" id="almamed-product-anons-status">Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс заполнения анонсов"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="almamed-product-anons-progress-track">
+                            <div class="progress-bar" id="almamed-product-anons-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="almamed-product-anons-message" aria-live="polite"></div>
+                        <div id="almamed-product-anons-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <script>
+            (() => {
+                const form = document.getElementById('almamed-product-anons-form');
+                const submit = document.getElementById('almamed-product-anons-submit');
+                const loader = document.getElementById('almamed-product-anons-loader');
+                const stop = document.getElementById('almamed-product-anons-stop');
+                const status = document.getElementById('almamed-product-anons-status');
+                const progress = document.getElementById('almamed-product-anons-progress');
+                const progressTrack = document.getElementById('almamed-product-anons-progress-track');
+                const message = document.getElementById('almamed-product-anons-message');
+                const result = document.getElementById('almamed-product-anons-result');
+                const logOutput = document.getElementById('live-log-output');
+                const logStatus = document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let resultId = null;
+                let currentStatus = 'idle';
+
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    submit.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/almamed/product-anons-maker/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    resultId = data.result_id || resultId;
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed' && resultId) {
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success d-flex align-items-center flex-wrap gap-2';
+                        alert.setAttribute('role', 'alert');
+                        const text = document.createElement('span');
+                        text.textContent = 'Анонсы подготовлены.';
+                        const link = document.createElement('a');
+                        link.href = `/download/almamed/product-anons-maker/${encodeURIComponent(resultId)}`;
+                        link.className = 'btn btn-sm btn-success';
+                        link.download = '';
+                        link.textContent = 'Скачать TXT';
+                        alert.append(text, link);
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить сценарий. Проверь журнал этапов.');
+                    }
+                };
+
+                form.addEventListener('submit', async (event) => {
+                    event.preventDefault();
+                    submit.disabled = true;
+                    stop.disabled = true;
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = 'Запуск сценария…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('log_id', logId);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/almamed/product-anons-maker', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить сценарий.');
+                        resultId = data.result_id;
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        submit.disabled = false;
+                        stop.disabled = true;
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить заполнение анонсов.');
+                    }
+                });
+
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущий этап завершится перед ней.';
+                    try {
+                        const response = await fetch('/almamed/product-anons-maker/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
+        <script>
+            (() => {
+                const engine = document.getElementById('almamed-search-engine');
+                const location = document.getElementById('almamed-location');
+                const providerModel = document.getElementById('almamed-provider-model');
+                const loadLocations = async () => {
+                    const moduleId = engine.value === 'google' ? 'google_serp' : 'serp';
+                    location.disabled = true;
+                    location.replaceChildren(new Option('Загрузка регионов…', ''));
+                    try {
+                        const response = await fetch(`/api/xmlriver/options/${moduleId}`);
+                        if (!response.ok) throw new Error();
+                        const data = await response.json();
+                        location.replaceChildren();
+                        data.locations.forEach((item) => location.add(new Option(item.name, String(item.code))));
+                        const defaultLocation = data.fields.find((field) => field.kind === 'location')?.default;
+                        if (defaultLocation !== undefined) location.value = String(defaultLocation);
+                    } catch {
+                        location.replaceChildren(new Option('Не удалось загрузить регионы', ''));
+                    } finally {
+                        location.disabled = false;
+                    }
+                };
+                engine.addEventListener('change', loadLocations);
+                loadLocations();
+                providerModel.disabled = true;
+                providerModel.replaceChildren(new Option('Загрузка моделей…', ''));
+                fetch('/api/openai/providers').then(async (response) => {
+                    const providers = await response.json();
+                    if (!response.ok) throw new Error('Не удалось загрузить поставщиков OpenAI API.');
+                    providerModel.replaceChildren();
+                    return Promise.all(providers.map(async (provider) => {
+                        const modelsResponse = await fetch(`/api/openai/providers/${encodeURIComponent(provider.id)}/models`);
+                        const models = await modelsResponse.json();
+                        if (!modelsResponse.ok) throw new Error('Не удалось загрузить модели поставщика.');
+                        const group = document.createElement('optgroup');
+                        group.label = provider.name;
+                        models.forEach((model) => {
+                            const option = new Option(model.name || model.id, `${provider.id}|${model.id}`);
+                            if (model.id === provider.default_model) option.selected = true;
+                            group.append(option);
+                        });
+                        providerModel.append(group);
+                    })).then(() => providers);
+                }).then((providers) => {
+                    if (!providers.length) providerModel.replaceChildren(new Option('Нет настроенных поставщиков', ''));
+                }).catch(() => providerModel.replaceChildren(new Option('Не удалось загрузить поставщиков', '')))
+                    .finally(() => { providerModel.disabled = false; });
+            })();
+        </script>
+
         <section class="card shadow-sm mt-4" aria-labelledby="xmlstock-title">
             <div class="card-header">
                 <h5 class="mb-2" id="xmlstock-title">XMLStock</h5>
@@ -540,13 +959,13 @@
                 </ul>
             </div>
             <div class="card-body">
-                <p class="text-muted">Учётные данные задаются на сервере через <code>XMLSTOCK_USER</code> и <code>XMLSTOCK_KEY</code>. Ответ API показывается как текст.</p>
                 <div class="tab-content">
                     <div class="tab-pane fade show active" id="xmlstock-proxy" role="tabpanel" aria-labelledby="xmlstock-proxy-tab">
-                        <div class="alert alert-primary">
-                            <strong>Поля Яндекс XML Proxy</strong>
+                        <div class="alert alert-primary module-description text-break">
+                            <p class="mb-2">Доступ к XMLStock задаётся на сервере через <code>XMLSTOCK_USER</code> и <code>XMLSTOCK_KEY</code>. Результаты запросов отображаются ниже отдельно для каждой фразы.</p>
+                            <p class="mb-2">Параметры Яндекс XML Proxy</p>
                             <ul class="mb-0">
-                                <li><code>Поисковый запрос</code> — обязательная фраза до 400 символов; поддерживаются операторы вроде <code>site:</code>, <code>mime:</code>, <code>lang:</code> и <code>date:</code>.</li>
+                                <li><code>Список фраз</code> — фразы для последовательной обработки, не более 400 символов каждая; поддерживаются операторы вроде <code>site:</code>, <code>mime:</code>, <code>lang:</code> и <code>date:</code>.</li>
                                 <li><code>Регион (lr)</code> — ID региона поиска, например <code>213</code> для Москвы. <code>Страница</code> — номер страницы выдачи с нуля.</li>
                                 <li><code>Домен</code> — доменная зона Яндекса (<code>ru</code>, <code>by</code>, <code>kz</code>, <code>com.tr</code>); <code>Устройство</code> — тип устройства, для которого запрашивается выдача.</li>
                                 <li><code>Результатов (groupby)</code> — размер выдачи на странице, от 10 до 100. <code>Сортировка</code> — по релевантности (<code>rlv</code>) или времени (<code>tm</code>).</li>
@@ -555,7 +974,13 @@
                             </ul>
                         </div>
                         <form data-xmlstock-tool="yandex_xml_proxy">
-                            <label class="form-label">Поисковый запрос</label><input class="form-control mb-3" data-param="query" maxlength="400" placeholder="купить окна" required>
+                            <div data-phrase-input>
+                                <label class="form-label">Список фраз</label><textarea class="form-control mb-2" data-phrases rows="4" placeholder="Фраза 1&#10;Фраза 2"></textarea>
+                                <label class="form-label">Или файл XLSX</label><input class="form-control mb-2" data-phrases-file type="file" accept=".xlsx">
+                                <div class="form-text mb-3">Вставь по одной фразе на строку или загрузи XLSX с колонкой phrase. Выбери один источник.</div>
+                            </div>
+                            <div class="mb-3"><button class="btn btn-outline-secondary btn-sm" type="button" data-xmlstock-mode aria-expanded="false">Показать детальные настройки</button> <span class="small text-muted" data-xmlstock-mode-status>Упрощённый режим: стандартные настройки XMLStock.</span></div>
+                            <div data-xmlstock-advanced hidden>
                             <div class="row g-3">
                                 <div class="col-md-3"><label class="form-label">Регион (lr)</label><input class="form-control" data-param="lr" type="number" min="0"></div>
                                 <div class="col-md-3"><label class="form-label">Страница</label><input class="form-control" data-param="page" type="number" min="0" value="0"></div>
@@ -567,15 +992,16 @@
                                 <div class="col-md-3"><label class="form-label">Исправление опечаток</label><select class="form-select" data-param="noreask"><option value="">По умолчанию</option><option value="0">Исправлять (0)</option><option value="1">Точное совпадение (1)</option></select></div>
                             </div>
                             <div class="row g-3 mt-1"><div class="col-md-3"><label class="form-label">HTTP-метод</label><select class="form-select" data-method><option>GET</option><option>POST</option></select></div><div class="col-md-3"><label class="form-label">Формат</label><select class="form-select" data-format disabled><option>xml</option></select></div></div>
+                            </div>
                             <button class="btn btn-primary mt-3" type="submit">Отправить запрос</button>
                         </form>
                         <div class="mt-3" data-xmlstock-result aria-live="polite"></div>
                     </div>
                     <div class="tab-pane fade" id="xmlstock-live" role="tabpanel" aria-labelledby="xmlstock-live-tab">
-                        <div class="alert alert-primary">
-                            <strong>Поля Яндекс Live</strong>
+                        <div class="alert alert-primary module-description">
+                            <p class="mb-2">Параметры Яндекс Live</p>
                             <ul class="mb-0">
-                                <li><code>Поисковый запрос</code> — обязательная фраза до 400 символов. <code>Режим (tbm)</code> — обычная выдача или поиск картинок/видео; Turbo включает ускоренный режим с выдачей до 50 результатов и тарифицируется отдельно.</li>
+                                <li><code>Список фраз</code> — фразы для последовательной обработки, не более 400 символов каждая. <code>Режим (tbm)</code> — обычная выдача или поиск картинок/видео; Turbo включает ускоренный режим с выдачей до 50 результатов и тарифицируется отдельно.</li>
                                 <li><code>Устройство</code> — desktop или mobile. <code>Регион (lr)</code> — ID региона поиска. <code>Страница</code> — номер страницы, начиная с нуля.</li>
                                 <li><code>Реклама (ads)</code> — показывать или скрыть рекламные блоки. <code>Похожие запросы (related)</code> — включить или выключить блок «Люди ищут».</li>
                                 <li><code>Период (within)</code> — ограничить результаты сутками, двумя неделями или месяцем; этот параметр действует только для XML и JSON.</li>
@@ -583,7 +1009,13 @@
                             </ul>
                         </div>
                         <form data-xmlstock-tool="yandex_live">
-                            <label class="form-label">Поисковый запрос</label><input class="form-control mb-3" data-param="query" maxlength="400" placeholder="ноутбук" required>
+                            <div data-phrase-input>
+                                <label class="form-label">Список фраз</label><textarea class="form-control mb-2" data-phrases rows="4" placeholder="Фраза 1&#10;Фраза 2"></textarea>
+                                <label class="form-label">Или файл XLSX</label><input class="form-control mb-2" data-phrases-file type="file" accept=".xlsx">
+                                <div class="form-text mb-3">Вставь по одной фразе на строку или загрузи XLSX с колонкой phrase. Выбери один источник.</div>
+                            </div>
+                            <div class="mb-3"><button class="btn btn-outline-secondary btn-sm" type="button" data-xmlstock-mode aria-expanded="false">Показать детальные настройки</button> <span class="small text-muted" data-xmlstock-mode-status>Упрощённый режим: стандартные настройки XMLStock.</span></div>
+                            <div data-xmlstock-advanced hidden>
                             <div class="row g-3">
                                 <div class="col-md-3"><label class="form-label">Режим (tbm)</label><select class="form-select" data-param="tbm"><option value="">Обычный поиск</option><option value="images">Картинки</option><option value="video">Видео</option><option value="turbo">Turbo</option></select></div>
                                 <div class="col-md-3"><label class="form-label">Устройство</label><select class="form-select" data-param="device"><option value="">По умолчанию</option><option>desktop</option><option>mobile</option></select></div>
@@ -595,15 +1027,16 @@
                                 <div class="col-md-3"><label class="form-label">Подсветка (hlword)</label><select class="form-select" data-param="hlword"><option value="">По умолчанию</option><option value="1">Включить</option><option value="0">Отключить</option></select></div>
                                 <div class="col-md-3"><label class="form-label">Формат</label><select class="form-select" data-format><option>xml</option><option>json</option><option>html</option></select></div>
                             </div>
+                            </div>
                             <button class="btn btn-primary mt-3" type="submit">Отправить запрос</button>
                         </form>
                         <div class="mt-3" data-xmlstock-result aria-live="polite"></div>
                     </div>
                     <div class="tab-pane fade" id="xmlstock-google" role="tabpanel" aria-labelledby="xmlstock-google-tab">
-                        <div class="alert alert-primary">
-                            <strong>Поля Google XML Search</strong>
+                        <div class="alert alert-primary module-description">
+                            <p class="mb-2">Параметры Google XML Search</p>
                             <ul class="mb-0">
-                                <li><code>Поисковый запрос</code> — обязательная фраза до 400 символов; поддерживается оператор <code>site:</code>. <code>Регион (lr)</code> — ID региона, который сервис сопоставит с регионом Google.</li>
+                                <li><code>Список фраз</code> — фразы для последовательной обработки, не более 400 символов каждая; поддерживается оператор <code>site:</code>. <code>Регион (lr)</code> — ID региона, который сервис сопоставит с регионом Google.</li>
                                 <li><code>Устройство</code> — desktop или mobile. <code>Тип поиска (tbm)</code> — обычная выдача, картинки, новости или видео.</li>
                                 <li><code>Период (tbs)</code> — быстрый выбор периода: сутки (<code>qdr:d</code>), неделя (<code>qdr:w</code>), месяц (<code>qdr:m</code>) или год (<code>qdr:y</code>). Поле ниже позволяет указать этот параметр вручную, например диапазон дат в формате <code>cdr:1,cd_min:MM/DD/YYYY,cd_max:MM/DD/YYYY</code>.</li>
                                 <li><code>Язык (hl)</code> — язык интерфейса/результатов, например <code>ru</code> или <code>en</code>. <code>Связанные блоки (related)</code> — включить блоки вопросов и запросов по теме.</li>
@@ -612,7 +1045,13 @@
                             </ul>
                         </div>
                         <form data-xmlstock-tool="google_xml_search">
-                            <label class="form-label">Поисковый запрос</label><input class="form-control mb-3" data-param="query" maxlength="400" placeholder="python tutorial" required>
+                            <div data-phrase-input>
+                                <label class="form-label">Список фраз</label><textarea class="form-control mb-2" data-phrases rows="4" placeholder="Фраза 1&#10;Фраза 2"></textarea>
+                                <label class="form-label">Или файл XLSX</label><input class="form-control mb-2" data-phrases-file type="file" accept=".xlsx">
+                                <div class="form-text mb-3">Вставь по одной фразе на строку или загрузи XLSX с колонкой phrase. Выбери один источник.</div>
+                            </div>
+                            <div class="mb-3"><button class="btn btn-outline-secondary btn-sm" type="button" data-xmlstock-mode aria-expanded="false">Показать детальные настройки</button> <span class="small text-muted" data-xmlstock-mode-status>Упрощённый режим: стандартные настройки XMLStock.</span></div>
+                            <div data-xmlstock-advanced hidden>
                             <div class="row g-3">
                                 <div class="col-md-3"><label class="form-label">Регион (lr)</label><input class="form-control" data-param="lr" type="number" min="0"></div>
                                 <div class="col-md-3"><label class="form-label">Устройство</label><select class="form-select" data-param="device"><option value="">По умолчанию</option><option>desktop</option><option>mobile</option></select></div>
@@ -627,15 +1066,16 @@
                             </div>
                             <label class="form-label mt-3">Период или диапазон дат Google (tbs)</label><input class="form-control" data-param="tbs" placeholder="qdr:d или cdr:1,cd_min:01/01/2026,cd_max:31/12/2026">
                             <div class="form-text">Можно выбрать готовый период выше или ввести полный параметр tbs для диапазона.</div>
+                            </div>
                             <button class="btn btn-primary mt-3" type="submit">Отправить запрос</button>
                         </form>
                         <div class="mt-3" data-xmlstock-result aria-live="polite"></div>
                     </div>
                     <div class="tab-pane fade" id="xmlstock-wordstat" role="tabpanel" aria-labelledby="xmlstock-wordstat-tab">
-                        <div class="alert alert-primary">
-                            <strong>Поля Яндекс Wordstat</strong>
+                        <div class="alert alert-primary module-description">
+                            <p class="mb-2">Параметры Яндекс Wordstat</p>
                             <ul class="mb-0">
-                                <li><code>Запрос</code> — фраза до 400 символов; не нужен только при выборе <code>regionsTree</code>. <code>Тип данных (pagetype)</code> задаёт результат: <code>words</code> — популярные фразы, <code>history</code> — динамика, <code>regions</code> — статистика по регионам, <code>regionsTree</code> — дерево регионов.</li>
+                                <li><code>Список фраз</code> — фразы для последовательной обработки, не более 400 символов каждая; поле не требуется только при выборе <code>regionsTree</code>. <code>Тип данных (pagetype)</code> задаёт результат: <code>words</code> — популярные фразы, <code>history</code> — динамика, <code>regions</code> — статистика по регионам, <code>regionsTree</code> — дерево регионов.</li>
                                 <li><code>Число фраз (groupby)</code> — сколько фраз вернуть (1–2000); используется только для <code>words</code>. <code>Период (period)</code> — интервал группировки истории: день, неделя или месяц; относится к <code>history</code>.</li>
                                 <li><code>Устройства</code> — фильтр устройств: все, desktop, mobile/phone или tablet; можно перечислить несколько через запятую.</li>
                                 <li><code>Дата начала</code> и <code>Дата окончания</code> — границы периода для <code>history</code> в формате ДД.ММ.ГГГГ.</li>
@@ -643,7 +1083,13 @@
                             </ul>
                         </div>
                         <form data-xmlstock-tool="yandex_wordstat">
-                            <label class="form-label">Запрос (не нужен для regionsTree)</label><input class="form-control mb-3" data-param="query" maxlength="400">
+                            <div data-phrase-input>
+                                <label class="form-label">Список фраз</label><textarea class="form-control mb-2" data-phrases rows="4" placeholder="Фраза 1&#10;Фраза 2"></textarea>
+                                <label class="form-label">Или файл XLSX</label><input class="form-control mb-2" data-phrases-file type="file" accept=".xlsx">
+                                <div class="form-text mb-3">Вставь по одной фразе на строку или загрузи XLSX с колонкой phrase. Выбери один источник.</div>
+                            </div>
+                            <div class="mb-3"><button class="btn btn-outline-secondary btn-sm" type="button" data-xmlstock-mode aria-expanded="false">Показать детальные настройки</button> <span class="small text-muted" data-xmlstock-mode-status>Упрощённый режим: стандартные настройки XMLStock.</span></div>
+                            <div data-xmlstock-advanced hidden>
                             <div class="row g-3">
                                 <div class="col-md-3"><label class="form-label">Тип данных (pagetype)</label><select class="form-select" data-param="pagetype"><option value="words">words — фразы</option><option value="history">history — динамика</option><option value="regions">regions — регионы</option><option value="regionsTree">regionsTree — дерево регионов</option></select></div>
                                 <div class="col-md-3"><label class="form-label">Число фраз (groupby)</label><input class="form-control" data-param="groupby" type="number" min="1" max="2000"></div>
@@ -653,6 +1099,7 @@
                                 <div class="col-md-3"><label class="form-label">Дата окончания</label><input class="form-control" data-param="end" placeholder="ДД.ММ.ГГГГ"></div>
                                 <div class="col-md-3"><label class="form-label">Регионы (ID через запятую)</label><input class="form-control" data-param="regions" placeholder="213,-2 или all"></div>
                                 <div class="col-md-3"><label class="form-label">Распределение регионов</label><select class="form-select" data-param="distributionby"><option value="">По умолчанию</option><option>all</option><option>cities</option><option>regions</option></select></div>
+                            </div>
                             </div>
                             <button class="btn btn-primary mt-3" type="submit">Отправить запрос</button>
                         </form>
@@ -806,14 +1253,56 @@
                 result.append(body);
             }
 
+            function appendXmlstockSingleResult(data, result) {
+                const summary = document.createElement('div');
+                summary.className = data.status_code >= 200 && data.status_code < 300
+                    ? 'alert alert-success' : 'alert alert-warning';
+                summary.textContent = `HTTP ${data.status_code} · ${data.content_type} · ${data.body.length} символов`;
+                result.append(summary);
+                renderXmlstockResponse(data, result);
+            }
+
             document.querySelectorAll('[data-xmlstock-tool]').forEach((form) => {
+                const advanced = form.querySelector('[data-xmlstock-advanced]');
+                const modeToggle = form.querySelector('[data-xmlstock-mode]');
+                const modeStatus = form.querySelector('[data-xmlstock-mode-status]');
+                const phraseInput = form.querySelector('[data-phrase-input]');
+                const wordstatType = form.querySelector('[data-param="pagetype"]');
+                let detailed = false;
+
+                modeToggle.addEventListener('click', () => {
+                    detailed = !detailed;
+                    advanced.hidden = !detailed;
+                    modeToggle.setAttribute('aria-expanded', String(detailed));
+                    modeToggle.textContent = detailed ? 'Скрыть детальные настройки' : 'Показать детальные настройки';
+                    modeStatus.textContent = detailed
+                        ? 'Детальный режим: выбранные параметры будут переданы XMLStock.'
+                        : 'Упрощённый режим: используются стандартные настройки XMLStock.';
+                });
+
+                const updateWordstatPhraseInput = () => {
+                    if (wordstatType && phraseInput) phraseInput.hidden = wordstatType.value === 'regionsTree';
+                };
+                wordstatType?.addEventListener('change', updateWordstatPhraseInput);
+                updateWordstatPhraseInput();
+
                 form.addEventListener('submit', async (event) => {
                     event.preventDefault();
                     const result = form.closest('.tab-pane')?.querySelector('[data-xmlstock-result]');
                     const button = form.querySelector('button[type="submit"]');
-                    const params = Object.fromEntries([...form.querySelectorAll('[data-param]')]
+                    const tool = form.dataset.xmlstockTool;
+                    const params = detailed ? Object.fromEntries([...form.querySelectorAll('[data-param]')]
                         .filter((field) => field.value.trim() !== '')
-                        .map((field) => [field.dataset.param, field.value.trim()]));
+                        .map((field) => [field.dataset.param, field.value.trim()])) : {};
+                    const isRegionsTree = tool === 'yandex_wordstat' && params.pagetype === 'regionsTree';
+                    const phrasesText = form.querySelector('[data-phrases]').value;
+                    const phraseFile = form.querySelector('[data-phrases-file]').files[0];
+                    if (!isRegionsTree && !phrasesText.trim() && !phraseFile) {
+                        result.className = 'alert alert-danger mt-3';
+                        result.textContent = 'Добавь фразы в список или загрузи XLSX-файл.';
+                        return;
+                    }
+
                     const logId = crypto.randomUUID();
                     const logOutput = document.getElementById('live-log-output');
                     const logStatus = document.getElementById('live-log-status');
@@ -821,28 +1310,57 @@
                     logStatus.textContent = 'подключение…';
                     const stream = new EventSource(`/logs/${logId}`);
                     stream.onopen = () => { logStatus.textContent = 'выполняется'; };
-                    stream.onmessage = (message) => {
-                        window.appendLiveLogChunk(logOutput, JSON.parse(message.data));
-                    };
+                    stream.onmessage = (message) => window.appendLiveLogChunk(logOutput, JSON.parse(message.data));
                     stream.addEventListener('done', () => { logStatus.textContent = 'завершено'; stream.close(); });
                     result.className = 'alert alert-info mt-3';
-                    result.textContent = 'Запрос отправляется…';
+                    result.textContent = isRegionsTree ? 'Запрос отправляется…' : 'Пакет запросов отправляется…';
                     button.disabled = true;
                     try {
-                        const response = await fetch(`/api/xmlstock/${form.dataset.xmlstockTool}`, {
-                            method: 'POST', headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ params, output_format: form.querySelector('[data-format]')?.value || 'json',
-                                method: form.querySelector('[data-method]')?.value || 'GET', log_id: logId })
-                        });
+                        const outputFormat = form.querySelector('[data-format]')?.value || (tool === 'yandex_wordstat' ? 'json' : 'xml');
+                        const method = form.querySelector('[data-method]')?.value || 'GET';
+                        let response;
+                        if (isRegionsTree) {
+                            response = await fetch(`/api/xmlstock/${tool}`, {
+                                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ params, output_format: outputFormat, method, log_id: logId })
+                            });
+                        } else {
+                            const formData = new FormData();
+                            formData.append('phrases_text', phrasesText);
+                            if (phraseFile) formData.append('phrases_file', phraseFile);
+                            formData.append('params_json', JSON.stringify(params));
+                            formData.append('output_format', outputFormat);
+                            formData.append('method', method);
+                            formData.append('log_id', logId);
+                            response = await fetch(`/api/xmlstock/${tool}/batch`, { method: 'POST', body: formData });
+                        }
                         const data = await response.json().catch(() => ({}));
                         if (!response.ok) throw new Error(data.detail || 'Не удалось выполнить запрос.');
                         result.className = 'mt-3';
                         result.replaceChildren();
-                        const summary = document.createElement('div');
-                        summary.className = data.status_code >= 200 && data.status_code < 300 ? 'alert alert-success' : 'alert alert-warning';
-                        summary.textContent = `HTTP ${data.status_code} · ${data.content_type} · ${data.body.length} символов`;
-                        result.append(summary);
-                        renderXmlstockResponse(data, result);
+                        if (isRegionsTree) {
+                            appendXmlstockSingleResult(data, result);
+                        } else {
+                            const summary = document.createElement('div');
+                            summary.className = data.failed === 0 ? 'alert alert-success' : 'alert alert-warning';
+                            summary.textContent = `Обработано фраз: ${data.total}; успешно: ${data.succeeded}; с ошибкой: ${data.failed}.`;
+                            result.append(summary);
+                            for (const item of data.results) {
+                                const itemResult = document.createElement('section');
+                                itemResult.className = 'border rounded p-3 mb-3';
+                                const heading = document.createElement('h6');
+                                heading.textContent = item.phrase;
+                                itemResult.append(heading);
+                                if (item.response) appendXmlstockSingleResult(item.response, itemResult);
+                                else {
+                                    const errorMessage = document.createElement('div');
+                                    errorMessage.className = 'alert alert-danger mb-0';
+                                    errorMessage.textContent = item.error || 'Не удалось выполнить запрос для этой фразы.';
+                                    itemResult.append(errorMessage);
+                                }
+                                result.append(itemResult);
+                            }
+                        }
                     } catch (error) {
                         result.className = 'alert alert-danger mt-3';
                         result.textContent = error instanceof Error ? error.message : 'Не удалось связаться с сервером.';
@@ -884,12 +1402,12 @@
             <div class="card-body">
                 <div class="tab-content" id="xmlriverTabsContent">
                     <div class="tab-pane fade show active" id="xmlriver-frequency" role="tabpanel" aria-labelledby="xmlriver-frequency-tab">
-                        <div class="alert alert-primary">
+                        <div class="alert alert-primary module-description">
                             <p class="mb-2">Выбери один способ ввода: вставь фразы по одной на строку или загрузи XLSX с заголовком столбца <code>phrase</code>.</p>
                             <ul class="mb-0">
-                                <li><strong>Textarea:</strong> для каждой фразы собираются базовая частота и фразовая (запрос в кавычках). В отчёте будут столбцы <code>phrase</code>, <code>total_value</code>, <code>phrasal_value</code>.</li>
-                                <li><strong>XLSX без чекбокса:</strong> собираются обе частоты, результат выгружается в те же три столбца.</li>
-                                <li><strong>XLSX с чекбоксом «Сбор только фразовой частоты»:</strong> отправляется только запрос в кавычках, а <code>phrasal_value</code> добавляется последним столбцом исходной таблицы.</li>
+                                <li>Ввод текстом: для каждой фразы собираются базовая и фразовая частота (запрос в кавычках). В отчёте будут столбцы <code>phrase</code>, <code>total_value</code>, <code>phrasal_value</code>.</li>
+                                <li>XLSX без чекбокса: собираются обе частоты, результат выгружается в те же три столбца.</li>
+                                <li>XLSX с чекбоксом «Сбор только фразовой частоты»: отправляется только запрос в кавычках, а <code>phrasal_value</code> добавляется последним столбцом исходной таблицы.</li>
                             </ul>
                         </div>
                         <form hx-post="/xmlriver/frequency" hx-target="#xmlriver-frequency-result" hx-swap="innerHTML"
@@ -901,6 +1419,13 @@
                             <div class="form-check mb-3 d-none" id="xmlriver-frequency-phrasal-option">
                                 <input class="form-check-input" id="xmlriver-frequency-phrasal-only" type="checkbox" name="phrasal_only" value="true">
                                 <label class="form-check-label" for="xmlriver-frequency-phrasal-only">Сбор только фразовой частоты</label>
+                            </div>
+                            <div class="xmlriver-advanced-settings border rounded p-3 mb-3" data-module="frequency">
+                                <button class="btn btn-outline-secondary btn-sm" type="button" data-settings-toggle aria-expanded="false">Показать детальные настройки</button>
+                                <span class="small text-muted ms-2" data-settings-status>Упрощённый режим: настройки из кабинета XMLRiver.</span>
+                                <input type="hidden" name="settings_mode" value="simple">
+                                <input type="hidden" name="settings_json" value="{}">
+                                <div class="mt-3" data-settings-panel hidden></div>
                             </div>
                             <button class="btn btn-primary" type="submit">Собрать частоты <span class="htmx-indicator spinner-border spinner-border-sm ms-2" role="status"></span></button>
                         </form>
@@ -917,19 +1442,26 @@
                         <div id="xmlriver-frequency-result" class="mt-3"></div>
                     </div>
                     <div class="tab-pane fade" id="xmlriver-popular" role="tabpanel" aria-labelledby="xmlriver-popular-tab">
-                        <div class="alert alert-primary">Вставь фразы по одной на строку или загрузи XLSX с заголовком столбца <code>phrase</code>. Выбери только один способ ввода.</div>
+                        <div class="alert alert-primary module-description">Вставь фразы по одной на строку или загрузи XLSX с заголовком столбца <code>phrase</code>. Выбери только один способ ввода.</div>
                         <form hx-post="/xmlriver/popular" hx-target="#xmlriver-popular-result" hx-swap="innerHTML"
                             hx-encoding="multipart/form-data" enctype="multipart/form-data">
                             <label class="form-label" for="xmlriver-popular-text">Список фраз</label>
                             <textarea class="form-control mb-3" id="xmlriver-popular-text" name="phrases_text" rows="4" placeholder="Фраза 1&#10;Фраза 2"></textarea>
                             <label class="form-label" for="xmlriver-popular-file">Или файл XLSX</label>
                             <input class="form-control mb-3" id="xmlriver-popular-file" type="file" name="phrases_file" accept=".xlsx">
+                            <div class="xmlriver-advanced-settings border rounded p-3 mb-3" data-module="popular">
+                                <button class="btn btn-outline-secondary btn-sm" type="button" data-settings-toggle aria-expanded="false">Показать детальные настройки</button>
+                                <span class="small text-muted ms-2" data-settings-status>Упрощённый режим: настройки из кабинета XMLRiver.</span>
+                                <input type="hidden" name="settings_mode" value="simple">
+                                <input type="hidden" name="settings_json" value="{}">
+                                <div class="mt-3" data-settings-panel hidden></div>
+                            </div>
                             <button class="btn btn-primary" type="submit">Собрать фразы <span class="htmx-indicator spinner-border spinner-border-sm ms-2" role="status"></span></button>
                         </form>
                         <div id="xmlriver-popular-result" class="mt-3"></div>
                     </div>
                     <div class="tab-pane fade" id="xmlriver-serp" role="tabpanel" aria-labelledby="xmlriver-serp-tab">
-                        <div class="alert alert-primary">Вставь фразы по одной на строку или загрузи XLSX с заголовком столбца <code>phrase</code>. Выбери только один способ ввода.</div>
+                        <div class="alert alert-primary module-description">Вставь фразы по одной на строку или загрузи XLSX с заголовком столбца <code>phrase</code>. Выбери только один способ ввода.</div>
                         <form hx-post="/xmlriver/serp" hx-target="#xmlriver-serp-result" hx-swap="innerHTML"
                             hx-encoding="multipart/form-data" enctype="multipart/form-data">
                             <label class="form-label" for="xmlriver-serp-text">Список фраз</label>
@@ -940,12 +1472,19 @@
                             <select class="form-select mb-3" id="xmlriver-serp-top-n" name="top_n">
                                 <option value="10">ТОП 10</option><option value="20" selected>ТОП 20</option><option value="30">ТОП 30</option>
                             </select>
+                            <div class="xmlriver-advanced-settings border rounded p-3 mb-3" data-module="serp">
+                                <button class="btn btn-outline-secondary btn-sm" type="button" data-settings-toggle aria-expanded="false">Показать детальные настройки</button>
+                                <span class="small text-muted ms-2" data-settings-status>Упрощённый режим: настройки из кабинета XMLRiver.</span>
+                                <input type="hidden" name="settings_mode" value="simple">
+                                <input type="hidden" name="settings_json" value="{}">
+                                <div class="mt-3" data-settings-panel hidden></div>
+                            </div>
                             <button class="btn btn-primary" type="submit">Собрать ТОП Yandex <span class="htmx-indicator spinner-border spinner-border-sm ms-2" role="status"></span></button>
                         </form>
                         <div id="xmlriver-serp-result" class="mt-3"></div>
                     </div>
                     <div class="tab-pane fade" id="xmlriver-google-serp" role="tabpanel" aria-labelledby="xmlriver-google-serp-tab">
-                        <div class="alert alert-primary">Вставь фразы по одной на строку или загрузи XLSX с заголовком столбца <code>phrase</code>. Выбери только один способ ввода.</div>
+                        <div class="alert alert-primary module-description">Вставь фразы по одной на строку или загрузи XLSX с заголовком столбца <code>phrase</code>. Выбери только один способ ввода.</div>
                         <form hx-post="/xmlriver/google_serp" hx-target="#xmlriver-google-serp-result" hx-swap="innerHTML"
                             hx-encoding="multipart/form-data" enctype="multipart/form-data">
                             <label class="form-label" for="xmlriver-google-serp-text">Список фраз</label>
@@ -956,11 +1495,159 @@
                             <select class="form-select mb-3" id="xmlriver-google-serp-top-n" name="top_n">
                                 <option value="10">ТОП 10</option><option value="20">ТОП 20</option><option value="30">ТОП 30</option>
                             </select>
+                            <div class="xmlriver-advanced-settings border rounded p-3 mb-3" data-module="google_serp">
+                                <button class="btn btn-outline-secondary btn-sm" type="button" data-settings-toggle aria-expanded="false">Показать детальные настройки</button>
+                                <span class="small text-muted ms-2" data-settings-status>Упрощённый режим: настройки из кабинета XMLRiver.</span>
+                                <input type="hidden" name="settings_mode" value="simple">
+                                <input type="hidden" name="settings_json" value="{}">
+                                <div class="mt-3" data-settings-panel hidden></div>
+                            </div>
                             <button class="btn btn-primary" type="submit">Собрать ТОП Google <span class="htmx-indicator spinner-border spinner-border-sm ms-2" role="status"></span></button>
                         </form>
                         <div id="xmlriver-google-serp-result" class="mt-3"></div>
                     </div>
                 </div>
+                <script>
+                    document.querySelectorAll('.xmlriver-advanced-settings').forEach((settingsBox) => {
+                        const moduleId = settingsBox.dataset.module;
+                        const form = settingsBox.closest('form');
+                        const toggle = settingsBox.querySelector('[data-settings-toggle]');
+                        const status = settingsBox.querySelector('[data-settings-status]');
+                        const panel = settingsBox.querySelector('[data-settings-panel]');
+                        const modeInput = settingsBox.querySelector('[name="settings_mode"]');
+                        const settingsInput = settingsBox.querySelector('[name="settings_json"]');
+                        let optionsLoaded = false;
+                        let detailed = false;
+
+                        const renderOptions = (data) => {
+                            panel.replaceChildren();
+                            data.fields.forEach((field) => {
+                                const row = document.createElement('div');
+                                row.className = 'mb-3';
+                                if (field.depends_on) {
+                                    const [dependencyKey, dependencyValue] = Object.entries(field.depends_on)[0];
+                                    row.dataset.dependsKey = dependencyKey;
+                                    row.dataset.dependsValue = dependencyValue;
+                                    row.hidden = true;
+                                }
+                                const label = document.createElement('label');
+                                label.className = 'form-label';
+                                label.textContent = field.label;
+                                row.append(label);
+
+                                if (field.kind === 'location' || field.kind === 'select') {
+                                    const select = document.createElement('select');
+                                    select.className = 'form-select';
+                                    if (field.kind === 'location') {
+                                        select.name = 'location_code';
+                                        data.locations.forEach((location) => {
+                                            const option = document.createElement('option');
+                                            option.value = String(location.code);
+                                            option.textContent = `${location.name} (${location.code})`;
+                                            option.selected = location.code === field.default;
+                                            select.append(option);
+                                        });
+                                    } else {
+                                        select.dataset.settingKey = field.key;
+                                        const empty = document.createElement('option');
+                                        empty.value = '';
+                                        empty.textContent = 'Не переопределять';
+                                        select.append(empty);
+                                        field.options.forEach((choice) => {
+                                            const option = document.createElement('option');
+                                            option.value = choice.value;
+                                            option.textContent = choice.label;
+                                            select.append(option);
+                                        });
+                                    }
+                                    row.append(select);
+                                } else if (field.kind === 'multiselect') {
+                                    const choices = document.createElement('div');
+                                    field.options.forEach((choice) => {
+                                        const choiceLabel = document.createElement('label');
+                                        choiceLabel.className = 'form-check form-check-inline';
+                                        const checkbox = document.createElement('input');
+                                        checkbox.className = 'form-check-input';
+                                        checkbox.type = 'checkbox';
+                                        checkbox.value = choice.value;
+                                        checkbox.dataset.settingKey = field.key;
+                                        checkbox.dataset.multiselect = 'true';
+                                        const choiceText = document.createElement('span');
+                                        choiceText.className = 'form-check-label ms-1';
+                                        choiceText.textContent = choice.label;
+                                        choiceLabel.append(checkbox, choiceText);
+                                        choices.append(choiceLabel);
+                                    });
+                                    row.append(choices);
+                                } else {
+                                    const input = document.createElement('input');
+                                    input.className = 'form-control';
+                                    input.type = 'text';
+                                    input.dataset.settingKey = field.key;
+                                    input.placeholder = field.placeholder || '';
+                                    row.append(input);
+                                }
+                                panel.append(row);
+                            });
+                        };
+
+                        const updateDependentFields = () => {
+                            panel.querySelectorAll('[data-depends-key]').forEach((row) => {
+                                const controller = panel.querySelector(`[data-setting-key="${row.dataset.dependsKey}"]`);
+                                row.hidden = !controller || controller.value !== row.dataset.dependsValue;
+                                if (row.hidden) {
+                                    const dependentInput = row.querySelector('[data-setting-key]');
+                                    if (dependentInput) dependentInput.value = '';
+                                }
+                            });
+                        };
+
+                        const serializeSettings = () => {
+                            const values = {};
+                            panel.querySelectorAll('[data-setting-key]').forEach((input) => {
+                                const key = input.dataset.settingKey;
+                                if (input.dataset.multiselect) {
+                                    if (input.checked) (values[key] ||= []).push(input.value);
+                                } else if (input.value) {
+                                    values[key] = input.value;
+                                }
+                            });
+                            settingsInput.value = JSON.stringify(values);
+                        };
+
+                        toggle.addEventListener('click', async () => {
+                            if (!optionsLoaded) {
+                                toggle.disabled = true;
+                                status.textContent = 'Загружаю параметры и справочник геолокаций…';
+                                try {
+                                    const response = await fetch(`/api/xmlriver/options/${encodeURIComponent(moduleId)}`);
+                                    if (!response.ok) throw new Error('options unavailable');
+                                    renderOptions(await response.json());
+                                    optionsLoaded = true;
+                                } catch {
+                                    status.textContent = 'Не удалось загрузить параметры. Обнови страницу и попробуй снова.';
+                                    return;
+                                } finally {
+                                    toggle.disabled = false;
+                                }
+                            }
+                            detailed = !detailed;
+                            panel.hidden = !detailed;
+                            modeInput.value = detailed ? 'detailed' : 'simple';
+                            toggle.setAttribute('aria-expanded', String(detailed));
+                            toggle.textContent = detailed ? 'Использовать настройки кабинета' : 'Показать детальные настройки';
+                            status.textContent = detailed
+                                ? 'Детальный режим: указанные значения переопределят настройки кабинета.'
+                                : 'Упрощённый режим: настройки из кабинета XMLRiver.';
+                            if (detailed) updateDependentFields();
+                        });
+
+                        panel.addEventListener('change', updateDependentFields);
+                        form.addEventListener('submit', () => {
+                            if (detailed) serializeSettings();
+                        });
+                    });
+                </script>
             </div>
         </div>
 
@@ -1361,7 +2048,9 @@
                 '/xmlriver/serp',
                 '/xmlriver/google_serp',
                 '/relevance-analyzer',
-                '/auto-landings/meta-tags-news'
+                '/relevance-analyzer/serp',
+                '/auto-landings/meta-tags-news',
+                '/almamed/product-anons-maker'
             ]);
             const output = document.getElementById('live-log-output');
             const status = document.getElementById('live-log-status');
@@ -1452,9 +2141,22 @@
 
             document.body.addEventListener('htmx:beforeSwap', (event) => {
                 const form = event.detail.elt.closest('form');
-                if (!form || form.getAttribute('hx-post') !== '/auto-landings/meta-tags-news') return;
+                const route = form?.getAttribute('hx-post');
+                if (!form || ![
+                    '/auto-landings/meta-tags-news',
+                    '/almamed/product-anons-maker'
+                ].includes(route)) return;
                 event.detail.shouldSwap = true;
                 event.detail.isError = false;
+            });
+
+            document.body.addEventListener('htmx:responseError', (event) => {
+                const requestPath = event.detail.pathInfo?.requestPath;
+                if (requestPath !== '/almamed/product-anons-maker') return;
+                const result = document.getElementById('almamed-product-anons-result');
+                const response = event.detail.xhr?.responseText;
+                if (!result || !response) return;
+                result.innerHTML = response;
             });
 
             document.body.addEventListener('htmx:afterRequest', (event) => {
