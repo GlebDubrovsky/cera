@@ -64,7 +64,6 @@ class ModuleServiceTests(unittest.TestCase):
         with patch("modules.xmlriver.service.get_module", return_value=module_spec), \
                 patch("modules.xmlriver.service.XMLRIVER_USER", "configured-user"), \
                 patch("modules.xmlriver.service.XMLRIVER_KEY", "configured-key"), \
-                patch("modules.xmlriver.service.SETTINGS", {}), \
                 redirect_stdout(output):
             results = run_module("frequency", ["пример"])
         self.assertEqual(results[0]["total_value"], 12)
@@ -80,38 +79,72 @@ class ModuleServiceTests(unittest.TestCase):
                 run_module("frequency", [""])
         get_module.assert_called_once_with("frequency")
 
-    def test_serp_defaults_to_top_twenty(self) -> None:
+    def test_serp_defaults_to_top_twenty_and_account_settings(self) -> None:
         module_function = Mock(return_value=[{"phrase": "поиск", "results": [], "error": None}])
         module_spec = ModuleSpec("serp", "ТОП Yandex", module_function, {})
         with patch("modules.xmlriver.service.get_module", return_value=module_spec), \
                 patch("modules.xmlriver.service.XMLRIVER_USER", "configured-user"), \
                 patch("modules.xmlriver.service.XMLRIVER_KEY", "configured-key"), \
-                patch("modules.xmlriver.service.SEARCH_SETTINGS", {"device": "desktop"}), \
                 redirect_stdout(StringIO()):
             results = run_module("serp", ["поиск"])
 
         self.assertEqual(results[0]["phrase"], "поиск")
         module_function.assert_called_once_with(
             ["поиск"], user_id="configured-user", api_key="configured-key",
-            settings={"device": "desktop"}, top_n=20,
+            settings={}, top_n=20,
         )
+
+    def test_detailed_settings_and_location_map_to_provider_parameters(self) -> None:
+        cases = (
+            ("frequency", {"device": ["desktop", "phone"]}, 225,
+             {"device": "desktop,phone", "regions": "225"}),
+            ("popular", {"device": ["tablet"]}, 225,
+             {"device": "tablet", "regions": "225"}),
+            ("serp", {"device": "mobile", "os": "android", "filter": "1"}, 225,
+             {"device": "mobile", "os": "android", "filter": "1", "lr": "225", "top_n": 20}),
+            ("google_serp", {"lr": "RU", "device": "mobile", "os": "ios", "nfpr": "1"}, 2643,
+             {"lr": "RU", "device": "mobile", "os": "ios", "nfpr": "1", "loc": "2643", "country": "2643", "top_n": 10}),
+        )
+        for module_id, settings, location_code, expected in cases:
+            with self.subTest(module_id=module_id):
+                module_function = Mock(return_value=[])
+                module_spec = ModuleSpec(module_id, module_id, module_function, {})
+                with patch("modules.xmlriver.service.get_module", return_value=module_spec), \
+                        patch("modules.xmlriver.service.XMLRIVER_USER", "configured-user"), \
+                        patch("modules.xmlriver.service.XMLRIVER_KEY", "configured-key"), \
+                        redirect_stdout(StringIO()):
+                    run_module(module_id, ["query"], settings=settings, location_code=location_code)
+                actual = module_function.call_args.kwargs["settings"].copy()
+                if module_id in {"serp", "google_serp"}:
+                    self.assertEqual(module_function.call_args.kwargs["top_n"], expected.pop("top_n"))
+                self.assertEqual(actual, expected)
+
+    def test_rejects_unknown_settings_and_non_russian_location_codes(self) -> None:
+        module_spec = ModuleSpec("serp", "ТОП Yandex", Mock(), {})
+        with patch("modules.xmlriver.service.get_module", return_value=module_spec), \
+                patch("modules.xmlriver.service.XMLRIVER_USER", "configured-user"), \
+                patch("modules.xmlriver.service.XMLRIVER_KEY", "configured-key"), \
+                redirect_stdout(StringIO()):
+            with self.assertRaisesRegex(ValueError, "неподдерживаемый параметр"):
+                run_module("serp", ["query"], settings={"regions": "225"})
+            with self.assertRaisesRegex(ValueError, "справочнике России"):
+                run_module("serp", ["query"], location_code=9999999)
 
 
 class GoogleSERPTests(unittest.TestCase):
-    def test_dispatch_uses_google_settings_and_top_n(self) -> None:
+    def test_dispatch_uses_account_settings_and_top_n(self) -> None:
         module_function = Mock(return_value=[{"phrase": "поиск", "results": [], "error": None}])
         module_spec = ModuleSpec("google_serp", "ТОП Google", module_function, {})
         with patch("modules.xmlriver.service.get_module", return_value=module_spec), \
                 patch("modules.xmlriver.service.XMLRIVER_USER", "configured-user"), \
                 patch("modules.xmlriver.service.XMLRIVER_KEY", "configured-key"), \
-                patch("modules.xmlriver.service.GOOGLE_SEARCH_SETTINGS", {"device": "mobile"}), \
                 redirect_stdout(StringIO()):
             results = run_module("google_serp", ["поиск"], top_n=20)
 
         self.assertEqual(results[0]["phrase"], "поиск")
         module_function.assert_called_once_with(
             ["поиск"], user_id="configured-user", api_key="configured-key",
-            settings={"device": "mobile"}, top_n=20,
+            settings={}, top_n=20,
         )
 
     def test_pagination_uses_google_page_numbers_starting_at_one(self) -> None:
@@ -218,6 +251,16 @@ class XLSXExportTests(unittest.TestCase):
 
 @unittest.skipIf(web is None, "Для HTTP-тестов установи зависимости из requirements.txt, включая python-multipart.")
 class XMLRiverRouteTests(unittest.IsolatedAsyncioTestCase):
+    async def test_options_endpoint_returns_provider_specific_russian_locations(self) -> None:
+        yandex_options = await web.xmlriver_module_options("serp")
+        google_options = await web.xmlriver_module_options("google_serp")
+        self.assertEqual(yandex_options["fields"][0]["default"], 225)
+        self.assertEqual(google_options["fields"][0]["default"], 2643)
+        self.assertGreater(len(yandex_options["locations"]), 500)
+        self.assertGreater(len(google_options["locations"]), 700)
+        self.assertTrue(all("code" in location and "name" in location for location in yandex_options["locations"]))
+        self.assertTrue(all("code" in location and "name" in location for location in google_options["locations"]))
+
     async def test_google_json_api_dispatches_through_shared_service(self) -> None:
         expected_results = [{"phrase": "query", "results": [], "error": None}]
         request = web.GoogleSERPRequest(phrases=["query"], top_n=20)
@@ -227,6 +270,18 @@ class XMLRiverRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response, {"module": "google_serp", "results": expected_results})
         runner.assert_called_once_with(
             "", web.run_module, "google_serp", ["query"], top_n=20
+        )
+
+    async def test_detailed_form_passes_settings_and_location_to_job(self) -> None:
+        with patch("api.routers.xmlriver.run_with_log_capture", return_value="123e4567-e89b-12d3-a456-426614174000") as runner:
+            response = await web.run_frequency(
+                "query", None, "log-id", phrasal_only=False, settings_mode="detailed",
+                settings_json='{"period":"month"}', location_code="225",
+            )
+        self.assertEqual(response.status_code, 200)
+        runner.assert_called_once_with(
+            "log-id", web._run_job, "frequency", "query", "", b"", 10,
+            False, {"period": "month"}, 225,
         )
 
     async def test_frequency_route_returns_downloadable_xlsx(self) -> None:

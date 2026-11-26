@@ -5,6 +5,7 @@ from modules.xmlstock.service import (
     XMLStockConfigurationError,
     XMLStockInputError,
     request_xmlstock,
+    request_xmlstock_batch,
 )
 
 __all__ = [
@@ -12,4 +13,5 @@ __all__ = [
     'XMLStockConfigurationError',
     'XMLStockInputError',
     'request_xmlstock',
+    'request_xmlstock_batch',
 ]

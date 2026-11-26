@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import requests
@@ -21,6 +23,14 @@ class OpenAIInputError(ValueError):
 
 class OpenAIAPIError(RuntimeError):
     """Запрос к OpenAI-совместимому API завершился ошибкой или некорректным ответом."""
+
+
+class OpenAITransientAPIError(OpenAIAPIError):
+    """Временный сбой API с необязательной задержкой повтора от провайдера."""
+
+    def __init__(self, message: str, *, retry_after_seconds: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
 
 
 def _validate_messages(messages: Sequence[Mapping[str, object]]) -> list[dict[str, str]]:
@@ -75,6 +85,7 @@ def chat_completion(
     top_p: float | None = None,
     reasoning_enabled: bool | None = None,
     timeout_seconds: float | None = None,
+    provider_id: str | None = None,
 ) -> dict[str, Any]:
     """Отправляет Chat Completions-запрос и возвращает JSON-ответ провайдера.
 
@@ -94,7 +105,7 @@ def chat_completion(
         or not 0 < timeout_seconds <= 600
     ):
         raise OpenAIInputError('timeout_seconds должен быть числом от 0 до 600.')
-    settings = get_settings()
+    settings = get_settings(provider_id)
     request_timeout = settings.timeout_seconds if timeout_seconds is None else timeout_seconds
 
     payload: dict[str, object] = {
@@ -125,6 +136,37 @@ def chat_completion(
         response.raise_for_status()
     except requests.RequestException as error:
         print(f'[OPENAI_API][REQUEST][FAILURE] Сетевой запрос завершён ошибкой {type(error).__name__}.', flush=True)
+        status_code = getattr(getattr(error, 'response', None), 'status_code', None)
+        is_retryable_status = status_code in {408, 425, 429} or (
+            isinstance(status_code, int) and 500 <= status_code <= 599
+        )
+        is_retryable_network_error = (
+            isinstance(error, (requests.Timeout, requests.ConnectionError))
+            and not isinstance(error, requests.SSLError)
+        )
+        retry_after_seconds = None
+        if status_code == 429:
+            response_headers = getattr(getattr(error, 'response', None), 'headers', {})
+            retry_after = response_headers.get('Retry-After') if isinstance(response_headers, Mapping) else None
+            if isinstance(retry_after, str):
+                try:
+                    retry_after_seconds = max(0.0, float(retry_after))
+                except ValueError:
+                    try:
+                        retry_at = parsedate_to_datetime(retry_after)
+                        if retry_at.tzinfo is None:
+                            retry_at = retry_at.replace(tzinfo=timezone.utc)
+                        retry_after_seconds = max(
+                            0.0,
+                            (retry_at - datetime.now(timezone.utc)).total_seconds(),
+                        )
+                    except (TypeError, ValueError, OverflowError):
+                        retry_after_seconds = None
+        if is_retryable_network_error or is_retryable_status:
+            raise OpenAITransientAPIError(
+                'Не удалось получить ответ от OpenAI-совместимого API.',
+                retry_after_seconds=retry_after_seconds,
+            ) from None
         raise OpenAIAPIError('Не удалось получить ответ от OpenAI-совместимого API.') from None
 
     try:
@@ -138,3 +180,28 @@ def chat_completion(
 
     print('[OPENAI_API][RESPONSE][SUCCESS] Получен ответ API.', flush=True)
     return result
+
+
+def list_models(provider_id: str | None = None) -> list[dict[str, str]]:
+    """Получает список моделей выбранного провайдера, не раскрывая его ключ."""
+    settings = get_settings(provider_id)
+    try:
+        response = requests.get(
+            f'{settings.base_url}/models',
+            headers={'Authorization': f'Bearer {settings.api_key}'},
+            timeout=settings.timeout_seconds,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except (requests.RequestException, ValueError):
+        raise OpenAIAPIError('Не удалось получить список моделей провайдера.') from None
+    data = payload.get('data') if isinstance(payload, dict) else None
+    if not isinstance(data, list):
+        raise OpenAIAPIError('Провайдер вернул список моделей в неизвестном формате.')
+    models = [
+        {'id': item['id'], 'name': item.get('name', item['id'])}
+        for item in data
+        if isinstance(item, dict) and isinstance(item.get('id'), str) and item['id'].strip()
+        and item.get('type', 'chat') == 'chat'
+    ]
+    return sorted(models, key=lambda model: model['id'].casefold())

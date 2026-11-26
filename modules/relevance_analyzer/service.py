@@ -6,6 +6,7 @@ import ipaddress
 from typing import Any, Mapping
 from urllib.parse import urlparse
 
+from config.config import RELEVANCE_EXCLUDED_WORDS
 from modules.relevance_analyzer.relevance import Relevance
 
 MAX_COMPETITORS = 50
@@ -71,13 +72,21 @@ def validate_config(config: Mapping[str, Any]) -> dict[str, Any]:
         raise RelevanceInputError(f'Список исключений должен содержать не более {MAX_EXCLUDED_WORDS} слов.')
     if any(not isinstance(word, str) or len(word) > 100 for word in words_value):
         raise RelevanceInputError('Каждое исключаемое слово должно быть строкой до 100 символов.')
+    excluded_words: list[str] = []
+    seen_excluded_words: set[str] = set()
+    for word in [*RELEVANCE_EXCLUDED_WORDS, *words_value]:
+        normalized_word = word.strip()
+        normalized_key = normalized_word.casefold()
+        if normalized_word and normalized_key not in seen_excluded_words:
+            excluded_words.append(normalized_word)
+            seen_excluded_words.add(normalized_key)
     return {
         'link': link,
         'phrase': phrase.strip(),
         'sites': normalized_sites,
         'separator': int(separator_value),
         'conjunctions': conjunctions,
-        'list_words': [word.strip() for word in words_value if word.strip()],
+        'list_words': excluded_words,
     }
 
 

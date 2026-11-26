@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from html import escape
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Mapping
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
@@ -16,6 +17,7 @@ from modules.xmlriver.export import append_phrasal_values_xlsx, write_results_xl
 from shared.log_stream import run_with_log_capture
 from shared.phrase_import import PhraseInputError, parse_phrases
 from shared.temp_storage import manage_temp_dir
+from modules.xmlriver.options import get_module_options
 from modules.xmlriver.registry import MODULES
 from modules.xmlriver.service import XMLRiverConfigurationError, run_module
 
@@ -31,6 +33,8 @@ class GoogleSERPRequest(BaseModel):
 
     phrases: list[str] = Field(min_length=1, max_length=1000)
     top_n: Literal[10, 20, 30] = 10
+    settings: dict[str, Any] | None = None
+    location_code: int | None = None
 
 
 def _run_job(
@@ -40,6 +44,8 @@ def _run_job(
     content: bytes,
     top_n: int,
     phrasal_only: bool = False,
+    settings: Mapping[str, Any] | None = None,
+    location_code: int | None = None,
 ) -> str:
     """Обрабатывает запрос, сохраняя результат в отдельной временной папке."""
     print(f"[XMLRIVER][{module_id.upper()}][INPUT][START] Проверка входных данных.", flush=True)
@@ -57,10 +63,14 @@ def _run_job(
         frequency_mode = "phrasal" if filename and phrasal_only else "both"
 
     try:
-        if frequency_mode == "base":
-            results = run_module(module_id, phrases, top_n=top_n)
-        else:
-            results = run_module(module_id, phrases, top_n=top_n, frequency_mode=frequency_mode)
+        run_arguments: dict[str, Any] = {"top_n": top_n}
+        if frequency_mode != "base":
+            run_arguments["frequency_mode"] = frequency_mode
+        if settings is not None:
+            run_arguments["settings"] = settings
+        if location_code is not None:
+            run_arguments["location_code"] = location_code
+        results = run_module(module_id, phrases, **run_arguments)
         print(f"[XMLRIVER][{module_id.upper()}][EXPORT][START] Формирование таблицы XLSX.", flush=True)
         output_path = Path(temp_dir) / "result.xlsx"
         if module_id == "frequency" and filename and phrasal_only:
@@ -96,11 +106,30 @@ async def _submit(
     log_id: str,
     top_n: int = 10,
     phrasal_only: bool = False,
+    settings_mode: Literal["simple", "detailed"] = "simple",
+    settings_json: str = "{}",
+    location_code: str = "",
 ) -> HTMLResponse:
     filename = phrases_file.filename or "" if phrases_file else ""
     content = await phrases_file.read(MAX_UPLOAD_BYTES + 1) if phrases_file and filename else b""
     if len(content) > MAX_UPLOAD_BYTES:
         return HTMLResponse('<div class="alert alert-danger">Размер XLSX-файла не должен превышать 10 МБ.</div>', status_code=400)
+
+    detailed_settings: Mapping[str, Any] | None = None
+    selected_location: int | None = None
+    if settings_mode == "detailed":
+        try:
+            parsed_settings = json.loads(settings_json)
+        except (json.JSONDecodeError, TypeError) as error:
+            return _error_response(ValueError("Некорректный формат детальных параметров."))
+        if not isinstance(parsed_settings, dict):
+            return _error_response(ValueError("Детальные параметры должны быть объектом."))
+        detailed_settings = parsed_settings
+        if location_code:
+            try:
+                selected_location = int(location_code)
+            except ValueError:
+                return _error_response(ValueError("Некорректный код локации."))
 
     try:
         request_id = await asyncio.to_thread(
@@ -113,6 +142,8 @@ async def _submit(
             content,
             top_n,
             phrasal_only,
+            detailed_settings,
+            selected_location,
         )
     except Exception as error:
         return _error_response(error)
@@ -132,8 +163,14 @@ async def run_frequency(
     phrases_file: UploadFile | None = File(None),
     log_id: str = Form(""),
     phrasal_only: bool = Form(False),
+    settings_mode: Literal["simple", "detailed"] = Form("simple"),
+    settings_json: str = Form("{}"),
+    location_code: str = Form(""),
 ) -> HTMLResponse:
-    return await _submit("frequency", phrases_text, phrases_file, log_id, phrasal_only=phrasal_only)
+    return await _submit(
+        "frequency", phrases_text, phrases_file, log_id, phrasal_only=phrasal_only,
+        settings_mode=settings_mode, settings_json=settings_json, location_code=location_code,
+    )
 
 
 @router.post("/xmlriver/popular", response_class=HTMLResponse)
@@ -141,8 +178,14 @@ async def run_popular(
     phrases_text: str = Form(""),
     phrases_file: UploadFile | None = File(None),
     log_id: str = Form(""),
+    settings_mode: Literal["simple", "detailed"] = Form("simple"),
+    settings_json: str = Form("{}"),
+    location_code: str = Form(""),
 ) -> HTMLResponse:
-    return await _submit("popular", phrases_text, phrases_file, log_id)
+    return await _submit(
+        "popular", phrases_text, phrases_file, log_id,
+        settings_mode=settings_mode, settings_json=settings_json, location_code=location_code,
+    )
 
 
 @router.post("/xmlriver/serp", response_class=HTMLResponse)
@@ -151,8 +194,14 @@ async def run_serp(
     phrases_file: UploadFile | None = File(None),
     top_n: int = Form(20),
     log_id: str = Form(""),
+    settings_mode: Literal["simple", "detailed"] = Form("simple"),
+    settings_json: str = Form("{}"),
+    location_code: str = Form(""),
 ) -> HTMLResponse:
-    return await _submit("serp", phrases_text, phrases_file, log_id, top_n)
+    return await _submit(
+        "serp", phrases_text, phrases_file, log_id, top_n,
+        settings_mode=settings_mode, settings_json=settings_json, location_code=location_code,
+    )
 
 
 @router.post("/xmlriver/google_serp", response_class=HTMLResponse)
@@ -161,13 +210,33 @@ async def run_google_serp(
     phrases_file: UploadFile | None = File(None),
     top_n: int = Form(10),
     log_id: str = Form(""),
+    settings_mode: Literal["simple", "detailed"] = Form("simple"),
+    settings_json: str = Form("{}"),
+    location_code: str = Form(""),
 ) -> HTMLResponse:
-    return await _submit("google_serp", phrases_text, phrases_file, log_id, top_n)
+    return await _submit(
+        "google_serp", phrases_text, phrases_file, log_id, top_n,
+        settings_mode=settings_mode, settings_json=settings_json, location_code=location_code,
+    )
+
+
+@router.get("/api/xmlriver/options/{module_id}")
+async def xmlriver_module_options(module_id: str) -> dict[str, Any]:
+    """Возвращает параметры вкладки и только российские локации её сервиса."""
+    try:
+        return get_module_options(module_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Модуль XMLRiver не найден.") from None
 
 
 @router.post("/api/xmlriver/google_serp")
 async def run_google_serp_api(request: GoogleSERPRequest) -> dict[str, Any]:
     """Возвращает результаты Google SERP в JSON через тот же публичный сервис."""
+    run_arguments: dict[str, Any] = {"top_n": request.top_n}
+    if request.settings is not None:
+        run_arguments["settings"] = request.settings
+    if request.location_code is not None:
+        run_arguments["location_code"] = request.location_code
     try:
         results = await asyncio.to_thread(
             run_with_log_capture,
@@ -175,7 +244,7 @@ async def run_google_serp_api(request: GoogleSERPRequest) -> dict[str, Any]:
             run_module,
             "google_serp",
             request.phrases,
-            top_n=request.top_n,
+            **run_arguments,
         )
     except XMLRiverConfigurationError:
         raise HTTPException(status_code=503, detail="XMLRiver не настроен на сервере.") from None

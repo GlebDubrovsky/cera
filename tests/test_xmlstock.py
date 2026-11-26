@@ -5,14 +5,22 @@ from __future__ import annotations
 import os
 import unittest
 from contextlib import redirect_stdout
-from io import StringIO
+from io import BytesIO, StringIO
 from unittest.mock import Mock, patch
 
 import requests
+from openpyxl import Workbook
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from fastapi import HTTPException
 
 from api.routers import xmlstock as web
-from modules.xmlstock import XMLStockAPIError, XMLStockConfigurationError, XMLStockInputError, request_xmlstock
+from modules.xmlstock import (
+    XMLStockAPIError,
+    XMLStockConfigurationError,
+    XMLStockInputError,
+    request_xmlstock,
+    request_xmlstock_batch,
+)
 from modules.xmlstock.settings import get_settings
 from modules.xmlstock.validation import validate_request
 
@@ -137,6 +145,78 @@ class XMLStockClientTests(unittest.TestCase):
             with self.assertRaises(XMLStockInputError):
                 request_xmlstock('yandex_wordstat', {'query': 'test'}, output_format='xml')
         get.assert_not_called()
+
+
+class XMLStockBatchTests(unittest.TestCase):
+    def test_batch_returns_per_phrase_success_and_failure(self) -> None:
+        responses = [
+            {'status_code': 200, 'body': 'ok'},
+            XMLStockAPIError('Не удалось связаться с XMLStock.'),
+        ]
+        with patch('modules.xmlstock.service.request_xmlstock', side_effect=responses) as requester, \
+                redirect_stdout(StringIO()):
+            result = request_xmlstock_batch(
+                'google_xml_search', ['first phrase', 'second phrase'], {'device': 'mobile'},
+                output_format='json',
+            )
+
+        self.assertEqual((result['total'], result['succeeded'], result['failed']), (2, 1, 1))
+        self.assertTrue(result['results'][0]['ok'])
+        self.assertEqual(result['results'][0]['phrase'], 'first phrase')
+        self.assertEqual(result['results'][1]['error'], 'Не удалось связаться с XMLStock.')
+        self.assertEqual(requester.call_args_list[0].args[1], {'device': 'mobile', 'query': 'first phrase'})
+        self.assertEqual(requester.call_args_list[1].args[1], {'device': 'mobile', 'query': 'second phrase'})
+
+    def test_batch_rejects_invalid_sources_and_queryless_regions_tree(self) -> None:
+        with self.assertRaises(XMLStockInputError):
+            request_xmlstock_batch('yandex_wordstat', [], output_format='json')
+        with self.assertRaises(XMLStockInputError):
+            request_xmlstock_batch('yandex_wordstat', ['phrase'], {'pagetype': 'regionsTree'}, output_format='json')
+        with self.assertRaises(XMLStockInputError):
+            request_xmlstock_batch('yandex_wordstat', ['phrase'], {'query': 'override'}, output_format='json')
+
+
+class XMLStockBatchRouteTests(unittest.IsolatedAsyncioTestCase):
+    async def test_batch_route_parses_text_and_passes_parameters(self) -> None:
+        expected = {'total': 2, 'succeeded': 2, 'failed': 0, 'results': []}
+
+        def capture(_log_id: str, function: object, *args: object, **kwargs: object) -> object:
+            return function(*args, **kwargs)  # type: ignore[operator]
+
+        with patch('api.routers.xmlstock.request_xmlstock_batch', return_value=expected) as requester, \
+                patch('api.routers.xmlstock.run_with_log_capture', side_effect=capture):
+            response = await web.execute_xmlstock_batch_request(
+                'google_xml_search', phrases_text='first phrase\nsecond phrase', phrases_file=None,
+                params_json='{"device":"mobile"}', output_format='json', method='GET', log_id='log-id',
+            )
+
+        self.assertEqual(response, expected)
+        self.assertEqual(requester.call_args.args[1], ['first phrase', 'second phrase'])
+        self.assertEqual(requester.call_args.args[2], {'device': 'mobile'})
+
+    async def test_batch_route_reads_xlsx_phrase_column(self) -> None:
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.append(['phrase', 'other'])
+        worksheet.append(['first phrase', 'ignored'])
+        worksheet.append(['second phrase', 'ignored'])
+        content = BytesIO()
+        workbook.save(content)
+        upload = StarletteUploadFile(filename='phrases.xlsx', file=BytesIO(content.getvalue()))
+        expected = {'total': 2, 'succeeded': 2, 'failed': 0, 'results': []}
+
+        def capture(_log_id: str, function: object, *args: object, **kwargs: object) -> object:
+            return function(*args, **kwargs)  # type: ignore[operator]
+
+        with patch('api.routers.xmlstock.request_xmlstock_batch', return_value=expected) as requester, \
+                patch('api.routers.xmlstock.run_with_log_capture', side_effect=capture):
+            response = await web.execute_xmlstock_batch_request(
+                'google_xml_search', phrases_text='', phrases_file=upload, params_json='{}',
+                output_format='json', method='GET', log_id='log-id',
+            )
+
+        self.assertEqual(response, expected)
+        self.assertEqual(requester.call_args.args[1], ['first phrase', 'second phrase'])
 
 
 class XMLStockRouteTests(unittest.IsolatedAsyncioTestCase):

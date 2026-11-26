@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, Sequence
+from typing import Any, Literal, Mapping, Sequence
 
 from config.config import XMLRIVER_KEY, XMLRIVER_USER
+from modules.xmlriver.locations import LOCATION_PARAMETER_BY_MODULE, is_valid_location
+from modules.xmlriver.options import normalize_settings
 from modules.xmlriver.registry import get_module
-from modules.xmlriver.settings import GOOGLE_SEARCH_SETTINGS, SEARCH_SETTINGS, SETTINGS
 
 
 class XMLRiverConfigurationError(RuntimeError):
@@ -19,11 +20,14 @@ def run_module(
     *,
     top_n: int | None = None,
     frequency_mode: Literal["base", "both", "phrasal"] = "base",
+    settings: Mapping[str, Any] | None = None,
+    location_code: int | None = None,
 ) -> list[dict[str, Any]]:
-    """Валидирует параметры запуска и вызывает выбранный модуль.
+    """Запускает XMLRiver-модуль с необязательными настройками запроса.
 
-    Функция не привязана к HTTP: будущие Python-сценарии смогут вызывать её
-    напрямую, а веб-маршрут запускает её в отдельном потоке.
+    Если ``settings`` и ``location_code`` не заданы, XMLRiver использует
+    сохранённые в кабинете параметры. Явные overrides проходят проверку,
+    а код локации — сверку со справочником России для выбранного сервиса.
     """
     spec = get_module(module_id)
     if not phrases or any(not isinstance(phrase, str) or not phrase.strip() for phrase in phrases):
@@ -33,16 +37,18 @@ def run_module(
 
     if module_id != "frequency" and frequency_mode != "base":
         raise ValueError("Режим частотности доступен только для модуля frequency.")
-    if module_id == "serp":
-        settings = SEARCH_SETTINGS
-    elif module_id == "google_serp":
-        settings = GOOGLE_SEARCH_SETTINGS
-    else:
-        settings = SETTINGS
+    request_settings = normalize_settings(module_id, settings)
+    if location_code is not None:
+        if not is_valid_location(module_id, location_code):
+            raise ValueError("Код локации отсутствует в справочнике России для выбранного модуля.")
+        request_settings[LOCATION_PARAMETER_BY_MODULE[module_id]] = str(location_code)
+        if module_id == "google_serp":
+            request_settings["country"] = "2643"
+
     arguments: dict[str, Any] = {
         "user_id": XMLRIVER_USER,
         "api_key": XMLRIVER_KEY,
-        "settings": dict(settings),
+        "settings": request_settings,
     }
     if module_id == "frequency" and frequency_mode != "base":
         arguments["mode"] = frequency_mode

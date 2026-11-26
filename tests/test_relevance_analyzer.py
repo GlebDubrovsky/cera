@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 from fastapi import BackgroundTasks, HTTPException
 from openpyxl import load_workbook
 
+from config.config import RELEVANCE_EXCLUDED_WORDS
 from api.routers import relevance_analyzer as web
 from modules.relevance_analyzer.config_input import parse_config, parse_txt
 from modules.relevance_analyzer.export import REPORTS, export_xlsx
@@ -41,6 +42,16 @@ class RelevanceInputTests(unittest.TestCase):
             validate_config({'link': 'http://127.0.0.1/', 'sites': ['https://competitor.example/']})
         with self.assertRaises(RelevanceInputError):
             validate_config({'link': 'https://main.example/', 'sites': ['https://main.example/']})
+
+    def test_validation_always_applies_configured_exclusions(self) -> None:
+        normalized = validate_config({
+            'link': 'https://main.example/',
+            'sites': ['https://competitor.example/'],
+            'list_words': ['бренд', RELEVANCE_EXCLUDED_WORDS[0].upper()],
+        })
+        self.assertEqual(normalized['list_words'][:len(RELEVANCE_EXCLUDED_WORDS)], RELEVANCE_EXCLUDED_WORDS)
+        self.assertIn('бренд', normalized['list_words'])
+        self.assertEqual(normalized['list_words'].count(RELEVANCE_EXCLUDED_WORDS[0]), 1)
 
     def test_run_analysis_with_mocked_page_downloads(self) -> None:
         pages = {
@@ -134,7 +145,7 @@ class RelevanceRouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_form_returns_safe_html_without_network_access(self) -> None:
         response = await web.submit_analysis(
             link='http://127.0.0.1/', phrase='', sites_text='https://competitor.example/',
-            separator=3, conjunctions=False, list_words_text='', log_id='',
+            separator=3, conjunctions=False, log_id='',
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn('alert-danger', response.body.decode())
@@ -163,11 +174,13 @@ class RelevanceRouteTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_submit_returns_archive_link_after_job_success(self) -> None:
         request_id = '123e4567-e89b-12d3-a456-426614174000'
-        with patch('api.routers.relevance_analyzer.run_with_log_capture', return_value=request_id):
+        log_capture = Mock(return_value=request_id)
+        with patch('api.routers.relevance_analyzer.run_with_log_capture', log_capture):
             response = await web.submit_analysis(
                 link='https://main.example/', phrase='', sites_text='https://competitor.example/',
-                separator=3, conjunctions=False, list_words_text='', log_id='',
+                separator=3, conjunctions=False, log_id='',
             )
+        self.assertNotIn('list_words', log_capture.call_args.args[2])
         self.assertEqual(response.status_code, 200)
         self.assertIn(f'/download/relevance-analyzer/{request_id}', response.body.decode())
 

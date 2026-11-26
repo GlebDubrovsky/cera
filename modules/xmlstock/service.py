@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import requests
@@ -10,6 +11,7 @@ from modules.xmlstock.settings import XMLStockConfigurationError, get_settings
 from modules.xmlstock.validation import ENDPOINTS, XMLStockInputError, validate_request
 
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+MAX_BATCH_PHRASES = 1000
 
 
 class XMLStockAPIError(RuntimeError):
@@ -81,7 +83,82 @@ def request_xmlstock(
     }
 
 
+def request_xmlstock_batch(
+    tool: str,
+    phrases: Sequence[str],
+    params: dict[str, Any] | None = None,
+    *,
+    output_format: str = 'xml',
+    method: str = 'GET',
+) -> dict[str, Any]:
+    """Run one validated XMLStock request per phrase, preserving item-level failures.
+
+    ``params`` contains only optional tool settings; each phrase supplies ``query``.
+    Wordstat's ``regionsTree`` is intentionally excluded because it is a queryless
+    reference request rather than a search phrase operation.
+    """
+    if isinstance(phrases, (str, bytes)) or not isinstance(phrases, Sequence):
+        raise XMLStockInputError('Список фраз должен быть последовательностью строк.')
+    if not phrases:
+        raise XMLStockInputError('Добавь хотя бы одну фразу.')
+    if len(phrases) > MAX_BATCH_PHRASES:
+        raise XMLStockInputError(f'В одном запуске можно обработать не более {MAX_BATCH_PHRASES} фраз.')
+    if any(not isinstance(phrase, str) or not phrase.strip() for phrase in phrases):
+        raise XMLStockInputError('Список должен содержать только непустые фразы.')
+    if params is None:
+        params = {}
+    if not isinstance(params, dict):
+        raise XMLStockInputError('Параметры запроса должны быть объектом.')
+    if 'query' in params:
+        raise XMLStockInputError('Передавай поисковые запросы только через список фраз.')
+    if tool == 'yandex_wordstat' and params.get('pagetype', 'words') == 'regionsTree':
+        raise XMLStockInputError('regionsTree выполняется отдельно и не принимает список фраз.')
+
+    # Validate tool-wide options once before making any network calls. Query-specific
+    # validation still runs for each phrase inside request_xmlstock.
+    validate_request(tool, {**params, 'query': 'batch validation'}, output_format, method)
+
+    print(f'[XMLSTOCK][BATCH][START] Подготовлено фраз: {len(phrases)}.', flush=True)
+    results: list[dict[str, Any]] = []
+    succeeded = failed = 0
+    for index, phrase in enumerate(phrases, start=1):
+        try:
+            response = request_xmlstock(
+                tool,
+                {**params, 'query': phrase.strip()},
+                output_format=output_format,
+                method=method,
+            )
+            is_success = 200 <= response['status_code'] < 300
+            result: dict[str, Any] = {'phrase': phrase.strip(), 'ok': is_success, 'response': response}
+            if is_success:
+                succeeded += 1
+                status = 'SUCCESS'
+            else:
+                failed += 1
+                status = 'FAILURE'
+        except (XMLStockAPIError, XMLStockInputError) as error:
+            result = {'phrase': phrase.strip(), 'ok': False, 'error': str(error)}
+            failed += 1
+            status = 'FAILURE'
+        results.append(result)
+        print(f'[XMLSTOCK][BATCH][{status}] Обработана фраза {index} из {len(phrases)}.', flush=True)
+
+    print(
+        f'[XMLSTOCK][BATCH][FINISH] Успешно: {succeeded}; с ошибкой: {failed}.',
+        flush=True,
+    )
+    return {
+        'tool': tool,
+        'total': len(phrases),
+        'succeeded': succeeded,
+        'failed': failed,
+        'results': results,
+    }
+
+
 __all__ = [
+    'MAX_BATCH_PHRASES',
     'XMLStockAPIError',
     'XMLStockConfigurationError',
     'XMLStockInputError',
