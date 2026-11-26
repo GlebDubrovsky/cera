@@ -206,12 +206,10 @@ def get_data(file_url, worksheet_url, cat_url, config):
         '''2. Проверяем таблицы на пустоту'''
 
         if df_words.empty:
-            print(f"DataFrame {df_words} пустой!")
-            exit()
+            raise ValueError("Таблица важных слов пуста.")
         
         if df_work.empty:
-            print(f"DataFrame {df_work} пустой!")
-            exit()
+            raise ValueError("Рабочая таблица bar_tags пуста.")
 
 
         '''3. Приводим важные слова к нормальной словоформе'''

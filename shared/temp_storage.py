@@ -7,7 +7,7 @@ from pathlib import Path
 _TEMP_ROOT = Path(__file__).resolve().parents[1] / "temp_files"
 
 
-def manage_temp_dir(chat_id, action, type_work):
+def manage_temp_dir(chat_id: str, action: str, type_work: str) -> str | int | bool | None:
     """
     ===========================================
     Функция создания / удаления временной папки
