@@ -28,6 +28,7 @@ _sessions: dict[str, LogSession] = {}
 _sessions_lock = threading.Lock()
 LOG_FILE_PATH = Path(__file__).resolve().parents[1] / "logs.txt"
 _log_file_lock = threading.Lock()
+_install_lock = threading.Lock()
 
 
 def _append_log_archive(text: str) -> None:
@@ -64,9 +65,15 @@ class _LogRoutingStdout:
         return getattr(self._original, name)
 
 
-def _install_stdout_router() -> None:
-    if not isinstance(sys.stdout, _LogRoutingStdout):
-        sys.stdout = _LogRoutingStdout(sys.stdout)
+def install_stdout_router() -> None:
+    """Устанавливает перехват stdout, если он ещё не активен.
+
+    Вызывается лениво из ``run_with_log_capture``, чтобы импорт модуля не имел
+    глобального побочного эффекта.
+    """
+    with _install_lock:
+        if not isinstance(sys.stdout, _LogRoutingStdout):
+            sys.stdout = _LogRoutingStdout(sys.stdout)
 
 
 def _normalize_log_id(log_id: str) -> str | None:
@@ -110,6 +117,7 @@ def get_session(log_id: str) -> LogSession | None:
 def run_with_log_capture(
     log_id: str, function: Callable[..., Any], *args: Any, **kwargs: Any
 ) -> Any:
+    install_stdout_router()
     session = get_or_create_session(log_id)
     if session is None:
         return function(*args, **kwargs)
@@ -151,6 +159,3 @@ async def stream_session(log_id: str):
             with _sessions_lock:
                 if _sessions.get(session_id) is session:
                     _sessions.pop(session_id, None)
-
-
-_install_stdout_router()
