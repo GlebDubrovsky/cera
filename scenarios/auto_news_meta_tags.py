@@ -15,7 +15,7 @@ from shared.page_content import PageFetchError, PageInputError, fetch_page_conte
 from shared.prompt_templates import PromptTemplateError, load_prompt_template, render_prompt_template
 
 MAX_URLS_PER_RUN = 50
-PROMPT_TEMPLATE_NAME = 'auto_news_meta_tags.md'
+PROMPT_TEMPLATE_NAME = 'prompt_auto_news_meta_tags.md'
 
 
 class AutoNewsInputError(ValueError):

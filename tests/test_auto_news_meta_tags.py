@@ -25,7 +25,7 @@ from shared.prompt_templates import PromptTemplateError, load_prompt_template, r
 
 class PromptTemplateTests(unittest.TestCase):
     def test_loads_shared_news_prompt_and_substitutes_page_data(self) -> None:
-        template = load_prompt_template('auto_news_meta_tags.md')
+        template = load_prompt_template('prompt_auto_news_meta_tags.md')
         rendered = render_prompt_template(template, {'title': 'Заголовок', 'content': 'Текст новости'})
         self.assertIn('«Заголовок»', rendered)
         self.assertIn('Текст новости', rendered)

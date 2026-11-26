@@ -13,10 +13,11 @@ ENV/
 .env
 .env.*
 !.env.example
-/config/config.py
 
 # Temporary and generated files
 *.log
 *.tmp
 /temp_files/
 sources/*.xlsx
+logs.txt
+.workai/plans/
