@@ -42,7 +42,7 @@ class VilmedInsertHtmlTests(unittest.TestCase):
 
         with patch.object(scenario, "VILMED_LOGIN", "test-login"), \
              patch.object(scenario, "VILMED_PASSWORD", "test-password"), \
-             patch.object(scenario, "_wait_for_page_ready"), \
+             patch.object(scenario, "wait_for_page_ready"), \
              patch.object(scenario, "_wait_for_visible", side_effect=find_element), \
              patch.object(scenario, "_wait_for_save_result"), \
              patch.object(scenario, "sleep"):
@@ -64,11 +64,11 @@ class VilmedInsertHtmlTests(unittest.TestCase):
             lambda _value: events.append("typed")
         )
 
-        with patch.object(scenario, "_wait_for_page_ready"), \
+        with patch.object(scenario, "wait_for_page_ready"), \
              patch.object(scenario, "_wait_for_visible", side_effect=lambda _driver, selector, _timeout, **_kwargs: elements[selector]), \
              patch.object(scenario, "_wait_for_save_result"), \
-             patch.object(scenario, "_focus"), \
-             patch.object(scenario, "_click", side_effect=lambda *_args: events.append("click")), \
+             patch.object(scenario, "focus"), \
+             patch.object(scenario, "click", side_effect=lambda *_args: events.append("click")), \
              patch.object(scenario, "sleep", side_effect=lambda delay: events.append(("pause", delay))):
             scenario._insert_product(Mock(), 123, "<p>test</p>", selectors, 30)
 
@@ -82,7 +82,7 @@ class VilmedInsertHtmlTests(unittest.TestCase):
         driver = Mock()
         with patch("selenium.webdriver.ChromeOptions") as options_factory, \
              patch("selenium.webdriver.Chrome", return_value=driver) as chrome_factory:
-            result = scenario._create_visible_chrome()
+            result = scenario.create_visible_chrome()
 
         options = options_factory.return_value
         options.add_argument.assert_called_once_with("--start-maximized")
@@ -97,7 +97,7 @@ class VilmedInsertHtmlTests(unittest.TestCase):
         element = Mock()
         element.click.side_effect = ElementClickInterceptedException("overlay")
 
-        scenario._click(driver, element)
+        scenario.click(driver, element)
 
         self.assertEqual(element.click.call_count, 1)
         self.assertEqual(driver.execute_script.call_count, 2)
@@ -136,7 +136,7 @@ class VilmedInsertHtmlTests(unittest.TestCase):
         driver.find_elements.return_value = []
         with patch.object(scenario, "VILMED_LOGIN", "test-login"), \
              patch.object(scenario, "VILMED_PASSWORD", "test-password"), \
-             patch.object(scenario, "_wait_for_page_ready"), \
+             patch.object(scenario, "wait_for_page_ready"), \
              patch.object(scenario, "_wait_for_visible", side_effect=lambda *_args, **_kwargs: Mock()), \
              patch.object(scenario, "_wait_for_save_result", side_effect=RuntimeError("save failed")):
             with redirect_stdout(io.StringIO()):
@@ -159,7 +159,7 @@ class VilmedInsertHtmlTests(unittest.TestCase):
         driver.find_elements.return_value = []
         with patch.object(scenario, "VILMED_LOGIN", "test-login"), \
              patch.object(scenario, "VILMED_PASSWORD", "test-password"), \
-             patch.object(scenario, "_wait_for_page_ready"), \
+             patch.object(scenario, "wait_for_page_ready"), \
              patch.object(scenario, "_wait_for_visible", side_effect=lambda *_args, **_kwargs: Mock()), \
              patch.object(scenario, "_wait_for_save_result", side_effect=lambda *_args, **_kwargs: stop_event.set()):
             with redirect_stdout(io.StringIO()):

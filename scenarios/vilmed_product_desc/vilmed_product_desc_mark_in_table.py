@@ -11,11 +11,11 @@ from sqlalchemy import Engine, text
 
 from config.config import VILMED_INSERT_PRODUCT_DESCRIPTION, VILMED_LOGIN, VILMED_PASSWORD
 from scenarios.vilmed_product_desc.vilmed_product_desc_insert_html import (
-    _click,
-    _create_visible_chrome,
-    _focus,
-    _login,
-    _wait_for_page_ready,
+    click,
+    create_visible_chrome,
+    focus,
+    login,
+    wait_for_page_ready,
 )
 
 
@@ -73,12 +73,12 @@ def _mark_product_in_admin(driver: Any, product_id: Any, timeout: int) -> None:
     filter_select.select_by_value("all")
     time.sleep(STEP_DELAY_SECONDS)
     search = driver.find_element("css selector", "input#titlo-q")
-    _focus(driver, search)
+    focus(driver, search)
     search.clear()
     search.send_keys(str(product_id))
     time.sleep(STEP_DELAY_SECONDS)
     reload_button = driver.find_element("css selector", "input#titlo-reload")
-    _click(driver, reload_button)
+    click(driver, reload_button)
     time.sleep(STEP_DELAY_SECONDS)
 
     row = _wait_until(
@@ -88,7 +88,7 @@ def _mark_product_in_admin(driver: Any, product_id: Any, timeout: int) -> None:
         lambda browser: _find_product_row_or_none(browser, product_id),
     )
     skip = row.find_element("css selector", "input.titlo-skip")
-    _click(driver, skip)
+    click(driver, skip)
     time.sleep(STEP_DELAY_SECONDS)
 
     def generation_disabled(browser: Any) -> Any:
@@ -118,7 +118,7 @@ def run_vilmed_product_desc_mark_in_table(
     *,
     stop_event: threading.Event | None = None,
     progress_callback: Callable[..., None] | None = None,
-    driver_factory: Callable[[], Any] = _create_visible_chrome,
+    driver_factory: Callable[[], Any] = create_visible_chrome,
     wait_timeout_seconds: int = WAIT_TIMEOUT_SECONDS,
     delay_seconds: float = BETWEEN_PRODUCTS_DELAY_SECONDS,
 ) -> dict[str, int | str]:
@@ -166,9 +166,9 @@ def run_vilmed_product_desc_mark_in_table(
     driver = driver_factory()
     try:
         driver.get(VILMED_INSERT_PRODUCT_DESCRIPTION["login_url"])
-        _login(driver, LOGIN_SELECTORS, wait_timeout_seconds)
+        login(driver, LOGIN_SELECTORS, wait_timeout_seconds)
         driver.get(WORK_URL)
-        _wait_for_page_ready(driver, wait_timeout_seconds, stage="work_page_load")
+        wait_for_page_ready(driver, wait_timeout_seconds, stage="work_page_load")
 
         for index, product in enumerate(products, start=1):
             if cancellation.is_set():
@@ -200,7 +200,7 @@ def run_vilmed_product_desc_mark_in_table(
             finally:
                 try:
                     driver.refresh()
-                    _wait_for_page_ready(
+                    wait_for_page_ready(
                         driver, wait_timeout_seconds, stage="work_page_refresh"
                     )
                 except Exception as error:

@@ -141,13 +141,13 @@ class VilmedMarkInTableTests(unittest.TestCase):
 
         with patch.object(scenario, "VILMED_LOGIN", "test-login"), \
              patch.object(scenario, "VILMED_PASSWORD", "test-password"), \
-             patch.object(scenario, "_login"), \
-             patch.object(scenario, "_wait_for_page_ready"), \
+             patch.object(scenario, "login"), \
+             patch.object(scenario, "wait_for_page_ready"), \
              patch.object(scenario, "_wait_until", side_effect=wait_until), \
-             patch.object(scenario, "_focus"), \
+             patch.object(scenario, "focus"), \
              patch("selenium.webdriver.support.ui.Select", FakeSelect), \
              patch.object(scenario.time, "sleep"), \
-             patch.object(scenario, "_click", side_effect=lambda _driver, element: element.click()), \
+             patch.object(scenario, "click", side_effect=lambda _driver, element: element.click()), \
              redirect_stdout(io.StringIO()):
             return scenario.run_vilmed_product_desc_mark_in_table(
                 self.engine,
@@ -189,12 +189,12 @@ class VilmedMarkInTableTests(unittest.TestCase):
              patch.object(scenario, "_wait_until", side_effect=[row, TimeoutError("no confirmation")]):
             with patch.object(scenario, "VILMED_LOGIN", "test-login"), \
                  patch.object(scenario, "VILMED_PASSWORD", "test-password"), \
-                 patch.object(scenario, "_login"), \
-                 patch.object(scenario, "_wait_for_page_ready"), \
-                 patch.object(scenario, "_focus"), \
+                 patch.object(scenario, "login"), \
+                 patch.object(scenario, "wait_for_page_ready"), \
+                 patch.object(scenario, "focus"), \
                  patch("selenium.webdriver.support.ui.Select", FakeSelect), \
                  patch.object(scenario.time, "sleep"), \
-                 patch.object(scenario, "_click", side_effect=lambda _driver, element: element.click()), \
+                 patch.object(scenario, "click", side_effect=lambda _driver, element: element.click()), \
                  redirect_stdout(io.StringIO()):
                 result = scenario.run_vilmed_product_desc_mark_in_table(
                     self.engine, driver_factory=Mock(return_value=driver), delay_seconds=0,
@@ -214,8 +214,8 @@ class VilmedMarkInTableTests(unittest.TestCase):
         with patch.object(scenario, "_mark_product_in_admin", side_effect=lambda *_args: stop_event.set()), \
              patch.object(scenario, "VILMED_LOGIN", "test-login"), \
              patch.object(scenario, "VILMED_PASSWORD", "test-password"), \
-             patch.object(scenario, "_login"), \
-             patch.object(scenario, "_wait_for_page_ready"), \
+             patch.object(scenario, "login"), \
+             patch.object(scenario, "wait_for_page_ready"), \
              redirect_stdout(io.StringIO()):
             result = scenario.run_vilmed_product_desc_mark_in_table(
                 self.engine, stop_event=stop_event, driver_factory=Mock(return_value=driver),

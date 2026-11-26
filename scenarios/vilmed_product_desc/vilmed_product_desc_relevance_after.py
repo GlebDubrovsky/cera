@@ -16,9 +16,9 @@ from sqlalchemy import Engine, text
 from config.config import RELEVANCE_EXCLUDED_WORDS
 from modules.relevance_analyzer import run_analysis
 from scenarios.vilmed_product_desc.vilmed_product_desc_relevance import (
-    _competitors,
-    _parse_url_list,
-    _target_metrics,
+    competitors,
+    parse_url_list,
+    target_metrics,
 )
 
 TABLE_NAME = "vilmed_description_products"
@@ -61,7 +61,7 @@ def run_product_description_relevance_after(
         rows = connection.execute(_SELECT_CANDIDATES).mappings().all()
     candidates = [
         row for row in rows
-        if _parse_url_list(row["comp_yandex"]) or _parse_url_list(row["comp_google"])
+        if parse_url_list(row["comp_yandex"]) or parse_url_list(row["comp_google"])
     ]
     candidate_count = len(candidates)
     processed_count = 0
@@ -107,7 +107,7 @@ def run_product_description_relevance_after(
         try:
             target_url = row["url"].strip() if isinstance(row["url"], str) else ""
             keyword = row["keyword"].strip() if isinstance(row["keyword"], str) else ""
-            competitor_urls = _competitors(row, target_url)
+            competitor_urls = competitors(row, target_url)
             if not target_url or not keyword or not competitor_urls:
                 raise ValueError("Недостаточно URL или сайтов-конкурентов после фильтрации.")
 
@@ -117,7 +117,7 @@ def run_product_description_relevance_after(
                 "sites": competitor_urls,
                 "list_words": RELEVANCE_EXCLUDED_WORDS,
             })
-            score_after, reach_after, density_after = _target_metrics(result)
+            score_after, reach_after, density_after = target_metrics(result)
             score_delta = score_after - float(row["score_before"])
             with engine.begin() as connection:
                 update_result = connection.execute(_UPDATE_AFTER, {

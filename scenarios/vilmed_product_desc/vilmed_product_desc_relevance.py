@@ -30,7 +30,7 @@ _SELECT_CANDIDATES = text(
 )
 
 
-def _parse_url_list(value: Any) -> list[str]:
+def parse_url_list(value: Any) -> list[str]:
     """Читает сохранённый JSON-список URL из JSON/JSONB или текста."""
     if isinstance(value, str):
         try:
@@ -117,13 +117,13 @@ def _url_identity(value: str) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), parsed.query, ""))
 
 
-def _competitors(row: Mapping[str, Any], target_url: str) -> list[str]:
+def competitors(row: Mapping[str, Any], target_url: str) -> list[str]:
     """Нормализует ссылки и выбирает первую выдачу с пригодными конкурентами."""
     normalized_target = _normalize_http_url(target_url)
     target = _url_identity(normalized_target) if normalized_target else ""
     for field in ("comp_yandex", "comp_google"):
         cleaned, seen = [], set()
-        for raw_url in _parse_url_list(row[field]):
+        for raw_url in parse_url_list(row[field]):
             normalized_url = _normalize_http_url(raw_url)
             if normalized_url is None or _is_aggregator(normalized_url):
                 continue
@@ -147,7 +147,7 @@ def _important_words(result: Any) -> list[str]:
     ]
 
 
-def _target_metrics(result: Any) -> tuple[float, float, float]:
+def target_metrics(result: Any) -> tuple[float, float, float]:
     target = next((page for page in result.sites.values() if page.get("main_page")), None)
     if target is None or not isinstance(target.get("density"), dict):
         raise ValueError("Результат анализа не содержит метрики целевой страницы.")
@@ -175,7 +175,7 @@ def run_product_description_relevance(
     with engine.connect() as connection:
         total_count = int(connection.execute(_COUNT_TOTAL).scalar_one())
         rows = connection.execute(_SELECT_CANDIDATES).mappings().all()
-    candidates = [row for row in rows if _parse_url_list(row["comp_yandex"]) or _parse_url_list(row["comp_google"])]
+    candidates = [row for row in rows if parse_url_list(row["comp_yandex"]) or parse_url_list(row["comp_google"])]
     candidate_count, processed_count, error_count = len(candidates), 0, 0
     report(total_count=total_count, candidate_count=candidate_count, processed_count=0, error_count=0,
            message="Подходящих товаров нет" if not candidates else f"Потоков анализа: {worker_count}")
@@ -193,12 +193,12 @@ def run_product_description_relevance(
             raw_target_url = row["url"] if isinstance(row["url"], str) else ""
             target_url = _normalize_http_url(raw_target_url)
             keyword = row["keyword"].strip() if isinstance(row["keyword"], str) else ""
-            competitors = _competitors(row, target_url or "")
-            if not target_url or not keyword or not competitors:
+            competitor_urls = competitors(row, target_url or "")
+            if not target_url or not keyword or not competitor_urls:
                 raise ValueError("Недостаточно корректных URL или сайтов-конкурентов после фильтрации.")
             print(f"[VILMED_PRODUCT_DESC_RELEVANCE][ANALYSIS][START] Товар {index}/{candidate_count}; row_id={row_id}.", flush=True)
-            result = analysis_runner({"link": target_url, "phrase": keyword, "sites": competitors, "list_words": RELEVANCE_EXCLUDED_WORDS})
-            score, reach, density = _target_metrics(result)
+            result = analysis_runner({"link": target_url, "phrase": keyword, "sites": competitor_urls, "list_words": RELEVANCE_EXCLUDED_WORDS})
+            score, reach, density = target_metrics(result)
             important_words = _important_words(result)
             values: dict[str, Any] = {"score": score, "reach": reach, "density": density, "row_id": row_id}
             if important_words:

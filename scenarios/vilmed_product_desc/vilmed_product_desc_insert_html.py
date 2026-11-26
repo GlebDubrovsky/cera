@@ -35,7 +35,7 @@ _UPDATE_STATUS = text(
 )
 
 
-def _create_visible_chrome() -> Any:
+def create_visible_chrome() -> Any:
     """Создаёт видимый Chrome и разворачивает окно на весь доступный экран."""
     from selenium import webdriver
 
@@ -61,7 +61,7 @@ def _wait_until(driver: Any, timeout: int, stage: str, condition: Callable[[Any]
         raise
 
 
-def _wait_for_page_ready(
+def wait_for_page_ready(
     driver: Any, timeout: int = WAIT_TIMEOUT_SECONDS, stage: str = "page_ready"
 ) -> None:
     _wait_until(
@@ -109,16 +109,16 @@ def _wait_for_save_result(
         raise RuntimeError("Не найден признак успешного сохранения.")
 
 
-def _focus(driver: Any, element: Any) -> None:
+def focus(driver: Any, element: Any) -> None:
     """Прокручивает элемент в область видимости перед вводом или нажатием."""
     driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", element)
 
 
-def _click(driver: Any, element: Any) -> None:
+def click(driver: Any, element: Any) -> None:
     """Нажимает элемент обычным способом, затем обходит перекрытие оверлеем."""
     from selenium.common.exceptions import ElementClickInterceptedException
 
-    _focus(driver, element)
+    focus(driver, element)
     try:
         element.click()
     except ElementClickInterceptedException:
@@ -127,22 +127,22 @@ def _click(driver: Any, element: Any) -> None:
         driver.execute_script("arguments[0].click();", element)
 
 
-def _login(driver: Any, selectors: dict[str, str], timeout: int) -> None:
-    _wait_for_page_ready(driver, timeout, stage="login_page_load")
+def login(driver: Any, selectors: dict[str, str], timeout: int) -> None:
+    wait_for_page_ready(driver, timeout, stage="login_page_load")
     login_fields = driver.find_elements("css selector", selectors["login"])
     if not login_fields:
         return
     login = _wait_for_visible(driver, selectors["login"], timeout, stage="login_username")
     password = _wait_for_visible(driver, selectors["password"], timeout, stage="login_password")
-    _focus(driver, login)
+    focus(driver, login)
     login.clear()
     login.send_keys(VILMED_LOGIN)
-    _focus(driver, password)
+    focus(driver, password)
     password.clear()
     password.send_keys(VILMED_PASSWORD)
     submit = _wait_for_visible(driver, selectors["login_submit"], timeout, stage="login_submit")
-    _click(driver, submit)
-    _wait_for_page_ready(driver, timeout, stage="login_redirect")
+    click(driver, submit)
+    wait_for_page_ready(driver, timeout, stage="login_redirect")
     _wait_for_login(driver, selectors["login"], timeout, stage="login_completion")
 
 
@@ -151,20 +151,20 @@ def _insert_product(driver: Any, product_id: Any, html_desc: str, selectors: dic
         product_id=quote(str(product_id), safe="")
     )
     driver.get(url)
-    _wait_for_page_ready(driver, timeout, stage="product_page_load")
+    wait_for_page_ready(driver, timeout, stage="product_page_load")
     detail_tab = _wait_for_visible(driver, selectors["detail_tab"], timeout, stage="detail_tab")
-    _click(driver, detail_tab)
+    click(driver, detail_tab)
     html_mode = _wait_for_visible(driver, selectors["html_mode"], timeout, stage="html_mode_toggle")
-    _click(driver, html_mode)
+    click(driver, html_mode)
     textarea = _wait_for_visible(driver, selectors["html_textarea"], timeout, stage="html_textarea")
-    _focus(driver, textarea)
+    focus(driver, textarea)
     textarea.clear()
     textarea.send_keys(html_desc)
     # The admin editor can still be processing the input; pause before clicking save.
     sleep(AFTER_TEXT_ENTRY_DELAY_SECONDS)
     save = _wait_for_visible(driver, selectors["save"], timeout, stage="save_button")
-    _click(driver, save)
-    _wait_for_page_ready(driver, timeout, stage="save_page_transition")
+    click(driver, save)
+    wait_for_page_ready(driver, timeout, stage="save_page_transition")
     _wait_for_save_result(
         driver, selectors["save_success"], selectors["save_error"], timeout,
         stage="save_confirmation",
@@ -176,7 +176,7 @@ def run_vilmed_product_desc_insert_html(
     *,
     stop_event: threading.Event | None = None,
     progress_callback: Callable[..., None] | None = None,
-    driver_factory: Callable[[], Any] = _create_visible_chrome,
+    driver_factory: Callable[[], Any] = create_visible_chrome,
     delay_seconds: float = BETWEEN_PRODUCTS_DELAY_SECONDS,
     wait_timeout_seconds: int = WAIT_TIMEOUT_SECONDS,
 ) -> dict[str, int | str]:
@@ -212,7 +212,7 @@ def run_vilmed_product_desc_insert_html(
     selectors = VILMED_INSERT_PRODUCT_DESCRIPTION["selectors"]
     try:
         driver.get(VILMED_INSERT_PRODUCT_DESCRIPTION["login_url"])
-        _login(driver, selectors, wait_timeout_seconds)
+        login(driver, selectors, wait_timeout_seconds)
         for index, product in enumerate(products, start=1):
             if cancellation.is_set():
                 break
