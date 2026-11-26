@@ -15,6 +15,8 @@ from modules.openai_api import (
     OpenAIConfigurationError,
     OpenAIInputError,
     chat_completion,
+    list_models,
+    list_providers,
 )
 
 router = APIRouter()
@@ -40,7 +42,28 @@ class ChatCompletionRequest(BaseModel):
     max_tokens: int | None = Field(default=None, ge=1, le=65_536)
     top_p: float | None = Field(default=None, ge=0, le=1)
     reasoning_enabled: bool | None = None
+    provider_id: str | None = Field(default=None, min_length=1, max_length=40, pattern=r'^[a-zA-Z0-9_-]+$')
     log_id: UUID | None = None
+
+
+@router.get('/api/openai/providers')
+async def get_openai_providers() -> list[dict[str, str]]:
+    """Возвращает UI только публичные настройки провайдеров из окружения."""
+    try:
+        return list_providers()
+    except OpenAIConfigurationError:
+        raise HTTPException(status_code=503, detail='OpenAI API не настроен на сервере.') from None
+
+
+@router.get('/api/openai/providers/{provider_id}/models')
+async def get_openai_models(provider_id: str) -> list[dict[str, str]]:
+    """Загружает доступные модели выбранного провайдера без передачи ключа в браузер."""
+    try:
+        return await asyncio.to_thread(list_models, provider_id)
+    except OpenAIConfigurationError:
+        raise HTTPException(status_code=400, detail='Провайдер не настроен.') from None
+    except OpenAIAPIError:
+        raise HTTPException(status_code=502, detail='Не удалось получить модели провайдера.') from None
 
 
 @router.post('/api/openai/chat/completions')
@@ -57,6 +80,7 @@ async def create_chat_completion(request: ChatCompletionRequest) -> dict[str, An
             max_tokens=request.max_tokens,
             top_p=request.top_p,
             reasoning_enabled=request.reasoning_enabled,
+            provider_id=request.provider_id,
         )
     except OpenAIInputError as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
