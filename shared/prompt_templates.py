@@ -9,7 +9,7 @@ from pathlib import Path
 PROMPT_DIRECTORY = Path(__file__).resolve().parent / 'prompts'
 _PLACEHOLDER_PATTERN = re.compile(r'\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}')
 _ANY_PLACEHOLDER_PATTERN = re.compile(r'\{\{.*?\}\}', re.DOTALL)
-_TEMPLATE_NAME_PATTERN = re.compile(r'[A-Za-z0-9_-]+\.md')
+_TEMPLATE_NAME_PATTERN = re.compile(r'[A-Za-z0-9_ -]+\.md')
 
 
 class PromptTemplateError(ValueError):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlparse
 
@@ -79,15 +80,16 @@ def _read_limited_response(response: Response) -> bytes:
     return bytes(body)
 
 
-def _request_html(url: str) -> str:
+def _request_html(url: str, *, headers: Mapping[str, str] | None = None) -> str:
     """Выполняет загрузку с ручной проверкой каждого перехода и ограниченным телом."""
     current_url = url
+    request_headers = dict(headers) if headers is not None else {'User-Agent': USER_AGENT}
     for redirect_index in range(MAX_REDIRECTS + 1):
         current_url = validate_public_url(current_url)
         try:
             with requests.get(
                 current_url,
-                headers={'User-Agent': USER_AGENT},
+                headers=request_headers,
                 timeout=REQUEST_TIMEOUT_SECONDS,
                 allow_redirects=False,
                 stream=True,
