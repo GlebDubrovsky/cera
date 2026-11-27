@@ -20,6 +20,7 @@ def get_product_id(product_url: str, product_content: str) -> str:
     Raises:
         ValueError: Если домен не поддерживается или идентификатор не найден.
     """
+    print("[PRODUCT_ANONS_MAKER][GET_PRODUCT_ID][START] Поиск идентификатора товара на странице.", flush=True)
     hostname = (urlsplit(product_url).hostname or "").casefold().removeprefix("www.")
     site_config = next(
         (config for config in CONFIG_PRODUCT_ANONS_MAKER.values()
@@ -27,6 +28,10 @@ def get_product_id(product_url: str, product_content: str) -> str:
         None,
     )
     if site_config is None:
+        print(
+            f"[PRODUCT_ANONS_MAKER][GET_PRODUCT_ID][FAILURE] Для домена {hostname or 'пустой'} "
+            "извлечение ID не настроено.", flush=True,
+        )
         raise ValueError("Для этого домена извлечение ID товара не настроено.")
 
     document = BeautifulSoup(product_content, "html.parser")
@@ -34,7 +39,15 @@ def get_product_id(product_url: str, product_content: str) -> str:
     id_attribute = str(site_config['product_id_attribute'])
     product_id = str(product_id_element.get(id_attribute, "")).strip() if product_id_element else ""
     if not product_id:
+        print(
+            "[PRODUCT_ANONS_MAKER][GET_PRODUCT_ID][FAILURE] На странице товара не найден ID.",
+            flush=True,
+        )
         raise ValueError("На странице товара не найден ID.")
+    print(
+        f"[PRODUCT_ANONS_MAKER][GET_PRODUCT_ID][SUCCESS] ID извлечён: {len(product_id)} символов.",
+        flush=True,
+    )
     return product_id
 
 

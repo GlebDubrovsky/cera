@@ -50,6 +50,10 @@ def _completion(prompt: str, *, model: str | None, temperature: float | None,
                 max_tokens: int | None, provider_id: str | None,
                 response_validator: Callable[[str], str] | None = None,
                 stop_event: threading.Event | None = None) -> str:
+    print(
+        f'[PRODUCT_ANONS_MAKER][COMPLETION][START] Вызов chat_completion_with_retries; '
+        f'символов запроса: {len(prompt)}.', flush=True,
+    )
     try:
         result = chat_completion_with_retries(
             [{'role': 'user', 'content': prompt}],
@@ -65,14 +69,30 @@ def _completion(prompt: str, *, model: str | None, temperature: float | None,
         raise ProductAnonsMakerStopped('Заполнение анонсов остановлено во время повтора запроса.') from error
     _check_stop(stop_event, 'MODEL')
     if not isinstance(result, str):
+        print(
+            f'[PRODUCT_ANONS_MAKER][COMPLETION][FAILURE] Валидатор вернул не строку: '
+            f'{type(result).__name__}.', flush=True,
+        )
         raise TypeError('Валидатор ответа должен возвращать строку.')
+    print(
+        f'[PRODUCT_ANONS_MAKER][COMPLETION][SUCCESS] chat_completion_with_retries вернула '
+        f'{len(result)} символов.', flush=True,
+    )
     return result
 
 
 def _extract_specs_answer(answer: str, product_name: str, product_id: str) -> str:
+    print(
+        f'[PRODUCT_ANONS_MAKER][SPECS_VALIDATE][START] Проверка формата характеристик; '
+        f'символов ответа: {len(answer)}.', flush=True,
+    )
     start = answer.find('<h4 class="product_name">')
     end = answer.rfind('</ul>')
     if start < 0 or end < start:
+        print(
+            '[PRODUCT_ANONS_MAKER][SPECS_VALIDATE][FAILURE] Ответ модели не содержит '
+            'HTML-блоков характеристик.', flush=True,
+        )
         raise ValueError('Ответ модели не соответствует формату характеристик товара.')
     fragment = answer[start:end + len('</ul>')].strip()
     document = BeautifulSoup(fragment, 'html.parser')
@@ -82,15 +102,31 @@ def _extract_specs_answer(answer: str, product_name: str, product_id: str) -> st
     if (heading is None or id_element is None or description is None
             or heading.get_text(' ', strip=True) != product_name
             or id_element.get_text(' ', strip=True) != product_id):
+        print(
+            '[PRODUCT_ANONS_MAKER][SPECS_VALIDATE][FAILURE] Ответ модели не содержит '
+            'ожидаемые название, ID и список характеристик.', flush=True,
+        )
         raise ValueError('Ответ модели не содержит ожидаемое название, ID и формат характеристик товара.')
+    print(
+        f'[PRODUCT_ANONS_MAKER][SPECS_VALIDATE][SUCCESS] Формат характеристик подтверждён; '
+        f'длина фрагмента: {len(fragment)} символов.', flush=True,
+    )
     return fragment
 
 
 def _validate_final_answer(answer: str, products: Mapping[str, dict[str, str]]) -> str:
     """Оставляет только HTML-блоки ожидаемых товаров и проверяет лимит описания."""
+    print(
+        f'[PRODUCT_ANONS_MAKER][FINAL_VALIDATE][START] Проверка итогового HTML; '
+        f'ожидаемых товаров: {len(products)}; символов ответа: {len(answer)}.', flush=True,
+    )
     start = answer.find('<h4 class="product_name">')
     end = answer.rfind('</ul>')
     if start < 0 or end < start:
+        print(
+            '[PRODUCT_ANONS_MAKER][FINAL_VALIDATE][FAILURE] Итоговый ответ не содержит '
+            'HTML-блоков товаров.', flush=True,
+        )
         raise ValueError('Итоговый ответ модели не содержит HTML-блоков товаров.')
 
     document = BeautifulSoup(answer[start:end + len('</ul>')], 'html.parser')
@@ -105,20 +141,44 @@ def _validate_final_answer(answer: str, products: Mapping[str, dict[str, str]]) 
         description_list = id_element.find_next_sibling('ul') if id_element else None
         if (id_element is None or 'product_id' not in id_element.get('class', [])
                 or description_list is None or 'product_desc' not in description_list.get('class', [])):
+            print(
+                '[PRODUCT_ANONS_MAKER][FINAL_VALIDATE][FAILURE] Найден товарный блок '
+                'неправильного формата.', flush=True,
+            )
             raise ValueError('Итоговый ответ содержит товарный блок неправильного формата.')
         product = (heading.get_text(' ', strip=True), id_element.get_text(' ', strip=True))
         if product not in expected or product in found:
+            print(
+                '[PRODUCT_ANONS_MAKER][FINAL_VALIDATE][FAILURE] Найден неизвестный или '
+                'повторяющийся товар.', flush=True,
+            )
             raise ValueError('Итоговый ответ содержит неизвестный или повторяющийся товар.')
         if not description_list.select('li'):
+            print(
+                '[PRODUCT_ANONS_MAKER][FINAL_VALIDATE][FAILURE] У товара отсутствуют '
+                'пункты описания.', flush=True,
+            )
             raise ValueError('В итоговом ответе у товара отсутствуют пункты описания.')
         description = description_list.get_text(' ', strip=True)
         if len(description) > 400:
+            print(
+                '[PRODUCT_ANONS_MAKER][FINAL_VALIDATE][FAILURE] Описание товара превышает '
+                'лимит 400 символов.', flush=True,
+            )
             raise ValueError('Описание товара в итоговом ответе превышает 400 символов.')
         found.add(product)
         result_blocks.append(f'{heading}\n{id_element}\n{description_list}')
 
     if found != expected:
+        print(
+            '[PRODUCT_ANONS_MAKER][FINAL_VALIDATE][FAILURE] Итоговый ответ не содержит '
+            'описания для каждого подготовленного товара.', flush=True,
+        )
         raise ValueError('Итоговый ответ не содержит описания для каждого подготовленного товара.')
+    print(
+        f'[PRODUCT_ANONS_MAKER][FINAL_VALIDATE][SUCCESS] Итоговый HTML подтверждён; '
+        f'блоков товаров: {len(result_blocks)}.', flush=True,
+    )
     return '\n\n'.join(result_blocks)
 
 
@@ -137,11 +197,20 @@ def _request_page(url: str) -> str:
 
 
 def _site_config(url: str) -> Mapping[str, str]:
+    print('[PRODUCT_ANONS_MAKER][SITE_CONFIG][START] Подбор конфигурации по домену страницы.', flush=True)
     hostname = (urlsplit(url).hostname or '').casefold().removeprefix('www.')
     for site_config in CONFIG_PRODUCT_ANONS_MAKER.values():
         configured_domain = str(site_config['domain']).casefold()
         if hostname == configured_domain or hostname.endswith(f'.{configured_domain}'):
+            print(
+                f'[PRODUCT_ANONS_MAKER][SITE_CONFIG][SUCCESS] Выбран профиль для домена '
+                f'{site_config["domain"]}.', flush=True,
+            )
             return site_config
+    print(
+        f'[PRODUCT_ANONS_MAKER][SITE_CONFIG][FAILURE] Не задана конфигурация для домена '
+        f'{hostname or "пустой"}.', flush=True,
+    )
     raise ValueError('Для домена сайта не задана конфигурация сценария.')
 
 
@@ -205,6 +274,10 @@ def run_product_anons_maker(
     category_title = category_document.select_one(str(site_config['category_name']))
     product_list = category_document.select_one(str(site_config['products_list']))
     if category_title is None or product_list is None:
+        print(
+            '[PRODUCT_ANONS_MAKER][CATEGORY][FAILURE] На странице категории не найдены '
+            'название или список товаров.', flush=True,
+        )
         raise ValueError('На странице категории не найдены название или список товаров.')
     category_name = category_title.get_text(' ', strip=True)
     all_products: dict[str, dict[str, str]] = {}
@@ -250,6 +323,10 @@ def run_product_anons_maker(
         )
 
     if not all_products:
+        print(
+            '[PRODUCT_ANONS_MAKER][CATEGORY][FAILURE] В категории не найдены карточки товаров.',
+            flush=True,
+        )
         raise ValueError('В категории не найдены карточки товаров.')
     print(
         f'[PRODUCT_ANONS_MAKER][CATEGORY][SUCCESS] В all_products записано товаров: {len(all_products)}; '
@@ -263,6 +340,10 @@ def run_product_anons_maker(
         if len(re.sub(r'\s+', '', details['product_desc'])) < 120
     }
     if not empty_anonses:
+        print(
+            '[PRODUCT_ANONS_MAKER][FILTER][FAILURE] У всех товаров уже есть описание '
+            'длиной не менее 120 символов.', flush=True,
+        )
         raise ValueError('У всех товаров уже есть описание длиной не менее 120 символов.')
     print(f'[PRODUCT_ANONS_MAKER][FILTER][SUCCESS] Отобрано товаров для заполнения: {len(empty_anonses)}.', flush=True)
     report(total_count=len(empty_anonses), candidate_count=len(empty_anonses), processed_count=0,
@@ -289,6 +370,10 @@ def run_product_anons_maker(
         name_element = product_document.select_one(str(site_config['product_name']))
         content_element = product_document.select_one(str(site_config['product_content']))
         if content_element is None or name_element is None:
+            print(
+                f'[PRODUCT_ANONS_MAKER][PRODUCT][FAILURE] На странице товара {index + 1} '
+                'не найдены описание или название.', flush=True,
+            )
             raise ValueError(f'На странице товара {index + 1} не найдены описание или название.')
         product_content = str(content_element)
         product_name = name_element.get_text(' ', strip=True)
@@ -361,6 +446,10 @@ def run_product_anons_maker(
         f'слов с пересечением не менее 5: {len(words)}.', flush=True,
     )
     if not words:
+        print(
+            '[PRODUCT_ANONS_MAKER][RELEVANCE][FAILURE] В анализе релевантности нет слов '
+            'с пересечением не менее пяти сайтов.', flush=True,
+        )
         raise ValueError('В анализе релевантности нет слов с пересечением не менее пяти сайтов.')
 
     _check_stop(stop_event, 'IMPORTANT_WORDS')
