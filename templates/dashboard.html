@@ -755,8 +755,8 @@
                 const progressTrack = document.getElementById('almamed-product-anons-progress-track');
                 const message = document.getElementById('almamed-product-anons-message');
                 const result = document.getElementById('almamed-product-anons-result');
-                const logOutput = document.getElementById('live-log-output');
-                const logStatus = document.getElementById('live-log-status');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
                 const activeStatuses = new Set(['queued', 'running', 'stopping']);
                 const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
                     stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
@@ -823,6 +823,12 @@
 
                 form.addEventListener('submit', async (event) => {
                     event.preventDefault();
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
                     submit.disabled = true;
                     stop.disabled = true;
                     result.replaceChildren();
