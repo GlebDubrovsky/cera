@@ -115,7 +115,7 @@ def _extract_specs_answer(answer: str, product_name: str, product_id: str) -> st
 
 
 def _validate_final_answer(answer: str, products: Mapping[str, dict[str, str]]) -> str:
-    """Оставляет только HTML-блоки ожидаемых товаров и проверяет лимит описания."""
+    """Оставляет только HTML-блоки ожидаемых товаров."""
     print(
         f'[PRODUCT_ANONS_MAKER][FINAL_VALIDATE][START] Проверка итогового HTML; '
         f'ожидаемых товаров: {len(products)}; символов ответа: {len(answer)}.', flush=True,
@@ -159,13 +159,6 @@ def _validate_final_answer(answer: str, products: Mapping[str, dict[str, str]]) 
                 'пункты описания.', flush=True,
             )
             raise ValueError('В итоговом ответе у товара отсутствуют пункты описания.')
-        description = description_list.get_text(' ', strip=True)
-        if len(description) > 400:
-            print(
-                '[PRODUCT_ANONS_MAKER][FINAL_VALIDATE][FAILURE] Описание товара превышает '
-                'лимит 400 символов.', flush=True,
-            )
-            raise ValueError('Описание товара в итоговом ответе превышает 400 символов.')
         found.add(product)
         result_blocks.append(f'{heading}\n{id_element}\n{description_list}')
 
