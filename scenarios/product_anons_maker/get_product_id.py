@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 
-from config.config import CONFIG_PRODUCT_ANONS_MAKER
+from config.config import SITE_CONFIGS
 
 
 def get_product_id(product_url: str, product_content: str) -> str:
@@ -22,11 +22,14 @@ def get_product_id(product_url: str, product_content: str) -> str:
     """
     print("[PRODUCT_ANONS_MAKER][GET_PRODUCT_ID][START] Поиск идентификатора товара на странице.", flush=True)
     hostname = (urlsplit(product_url).hostname or "").casefold().removeprefix("www.")
-    site_config = next(
-        (config for config in CONFIG_PRODUCT_ANONS_MAKER.values()
-         if hostname == config['domain'] or hostname.endswith(f".{config['domain']}")),
-        None,
-    )
+    site_config = None
+    for site_profiles in SITE_CONFIGS.values():
+        config = site_profiles.get('product_anons_maker')
+        if config is None:
+            continue
+        if hostname == config['domain'] or hostname.endswith(f".{config['domain']}"):
+            site_config = config
+            break
     if site_config is None:
         print(
             f"[PRODUCT_ANONS_MAKER][GET_PRODUCT_ID][FAILURE] Для домена {hostname or 'пустой'} "

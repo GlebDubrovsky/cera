@@ -21,18 +21,33 @@ HEADERS = {
             'Connection': 'keep-alive',
         }
 
-CONFIG_PRODUCT_ANONS_MAKER = {
+SITE_CONFIGS = {
     'almamed': {
-        'domain': 'almamed.su',
-        'category_name': '.title_h1.category-name',
-        'products_list': 'ul.product-list:first-of-type',
-        'product_card': 'li[itemtype="https://schema.org/Product"]',
-        'product_url': 'span[itemprop="name"] a',
-        'product_name': 'h1 span[itemprop="name"]',
-        'product_desc': 'div[itemprop="description"]',
-        'product_id': 'input[name="product_id"]', # Логика извлечения ID по доменам находится в scenarios/product_anons_maker/get_product_id.py.
-        'product_id_attribute': 'value',
-        'product_content': 'div#page-content',
+        'product_anons_maker': {
+            'domain': 'almamed.su',
+            'category_name': '.title_h1.category-name',
+            'products_list': 'ul.product-list:first-of-type',
+            'product_card': 'li[itemtype="https://schema.org/Product"]',
+            'product_url': 'span[itemprop="name"] a',
+            'product_name': 'h1 span[itemprop="name"]',
+            'product_desc': 'div[itemprop="description"]',
+            # Логика извлечения ID по доменам находится в scenarios/product_anons_maker/get_product_id.py.
+            'product_id': 'input[name="product_id"]',
+            'product_id_attribute': 'value',
+            'product_content': 'div#page-content',
+        },
+        'category_text_maker': {
+            'domain': 'almamed.su',
+            'category_name': '.title_h1.category-name',
+            'products_list': 'ul.product-list:first-of-type',
+            'product_card': 'li[itemtype="https://schema.org/Product"]',
+            'product_url': 'span[itemprop="name"] a',
+            'product_name': 'h1 span[itemprop="name"]',
+            'product_desc': 'div[itemprop="description"]',
+            'product_id': 'input[name="product_id"]',
+            'product_id_attribute': 'value',
+            'product_content': 'div#page-content',
+        },
     },
 }
 

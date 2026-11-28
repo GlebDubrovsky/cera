@@ -671,6 +671,11 @@
                             data-bs-target="#almamed-product-anons-pane" type="button" role="tab"
                             aria-controls="almamed-product-anons-pane" aria-selected="true">Заполнение анонсов</button>
                     </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="almamed-category-text-tab" data-bs-toggle="tab"
+                            data-bs-target="#almamed-category-text-pane" type="button" role="tab"
+                            aria-controls="almamed-category-text-pane" aria-selected="false">Основной текст</button>
+                    </li>
                 </ul>
                 <div class="tab-content">
                     <div class="tab-pane fade show active" id="almamed-product-anons-pane" role="tabpanel"
@@ -740,6 +745,74 @@
                         </div>
                         <div class="small text-muted mt-2" id="almamed-product-anons-message" aria-live="polite"></div>
                         <div id="almamed-product-anons-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="almamed-category-text-pane" role="tabpanel"
+                        aria-labelledby="almamed-category-text-tab" tabindex="0">
+                        <form id="almamed-ct-form">
+                            <h6>Входные данные</h6>
+                            <div class="row g-3 mb-4">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="almamed-ct-category-url">URL категории</label>
+                                    <input class="form-control" id="almamed-ct-category-url" name="category_url"
+                                        type="url" placeholder="https://almamed.su/category/..." required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="almamed-ct-key-phrase">Ключевая фраза</label>
+                                    <input class="form-control" id="almamed-ct-key-phrase" name="key_phrase" required>
+                                </div>
+                            </div>
+                            <h6>Настройка модуля «Анализ релевантности»</h6>
+                            <div class="row g-3 mb-4">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="almamed-ct-search-engine">Поисковая система</label>
+                                    <select class="form-select" id="almamed-ct-search-engine" name="search_engine">
+                                        <option value="yandex">Яндекс</option>
+                                        <option value="google">Google</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="almamed-ct-location">Регион</label>
+                                    <select class="form-select" id="almamed-ct-location" name="location_code" required></select>
+                                </div>
+                            </div>
+                            <p class="form-text mb-4">Режим — по ключевой фразе; целевая страница — URL категории; ТОП 20; минимальная длина слова — 3; союзы, предлоги и местоимения не учитываются.</p>
+                            <h6>Настройки модуля «OpenAI API»</h6>
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="almamed-ct-provider-model">Поставщик и модель</label>
+                                    <select class="form-select" id="almamed-ct-provider-model" name="provider_model" required></select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label" for="almamed-ct-temperature">Температура</label>
+                                    <select class="form-select" id="almamed-ct-temperature" name="temperature">
+                                        <option>0</option><option>0.2</option><option>0.4</option><option selected>0.7</option>
+                                        <option>0.9</option><option>1</option><option>1.2</option><option>1.5</option><option>2</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label" for="almamed-ct-max-tokens">Максимум токенов</label>
+                                    <select class="form-select" id="almamed-ct-max-tokens" name="max_tokens">
+                                        <option>1024</option><option>2048</option><option selected>4096</option>
+                                        <option>8192</option><option>16384</option><option>32768</option><option>65536</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <p class="form-text">Режим рассуждений — по настройке модели; системная инструкция не задаётся.</p>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <button class="btn btn-primary" id="almamed-ct-submit" type="submit">Подготовить текст
+                                <span id="almamed-ct-loader" class="spinner-border spinner-border-sm ms-2" hidden
+                                    role="status" aria-label="Выполняется"></span>
+                            </button>
+                            <button class="btn btn-outline-danger" id="almamed-ct-stop" type="button" disabled hidden>Остановить</button>
+                            <span class="badge text-bg-secondary" id="almamed-ct-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс заполнения основного текста"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="almamed-ct-progress-track" hidden>
+                            <div class="progress-bar" id="almamed-ct-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="almamed-ct-message" aria-live="polite"></div>
+                        <div id="almamed-ct-result" class="mt-3" aria-live="polite"></div>
                     </div>
                 </div>
             </div>
@@ -916,6 +989,222 @@
                 const engine = document.getElementById('almamed-search-engine');
                 const location = document.getElementById('almamed-location');
                 const providerModel = document.getElementById('almamed-provider-model');
+                const loadLocations = async () => {
+                    const moduleId = engine.value === 'google' ? 'google_serp' : 'serp';
+                    location.disabled = true;
+                    location.replaceChildren(new Option('Загрузка регионов…', ''));
+                    try {
+                        const response = await fetch(`/api/xmlriver/options/${moduleId}`);
+                        if (!response.ok) throw new Error();
+                        const data = await response.json();
+                        location.replaceChildren();
+                        data.locations.forEach((item) => location.add(new Option(item.name, String(item.code))));
+                        const defaultLocation = data.fields.find((field) => field.kind === 'location')?.default;
+                        if (defaultLocation !== undefined) location.value = String(defaultLocation);
+                    } catch {
+                        location.replaceChildren(new Option('Не удалось загрузить регионы', ''));
+                    } finally {
+                        location.disabled = false;
+                    }
+                };
+                engine.addEventListener('change', loadLocations);
+                loadLocations();
+                providerModel.disabled = true;
+                providerModel.replaceChildren(new Option('Загрузка моделей…', ''));
+                fetch('/api/openai/providers').then(async (response) => {
+                    const providers = await response.json();
+                    if (!response.ok) throw new Error('Не удалось загрузить поставщиков OpenAI API.');
+                    providerModel.replaceChildren();
+                    return Promise.all(providers.map(async (provider) => {
+                        const modelsResponse = await fetch(`/api/openai/providers/${encodeURIComponent(provider.id)}/models`);
+                        const models = await modelsResponse.json();
+                        if (!modelsResponse.ok) throw new Error('Не удалось загрузить модели поставщика.');
+                        const group = document.createElement('optgroup');
+                        group.label = provider.name;
+                        models.forEach((model) => {
+                            const option = new Option(model.name || model.id, `${provider.id}|${model.id}`);
+                            if (model.id === provider.default_model) option.selected = true;
+                            group.append(option);
+                        });
+                        providerModel.append(group);
+                    })).then(() => providers);
+                }).then((providers) => {
+                    if (!providers.length) providerModel.replaceChildren(new Option('Нет настроенных поставщиков', ''));
+                }).catch(() => providerModel.replaceChildren(new Option('Не удалось загрузить поставщиков', '')))
+                    .finally(() => { providerModel.disabled = false; });
+            })();
+        </script>
+        <script>
+            (() => {
+                const form = document.getElementById('almamed-ct-form');
+                const submit = document.getElementById('almamed-ct-submit');
+                const stop = document.getElementById('almamed-ct-stop');
+                const status = document.getElementById('almamed-ct-status');
+                const progress = document.getElementById('almamed-ct-progress');
+                const progressTrack = document.getElementById('almamed-ct-progress-track');
+                const message = document.getElementById('almamed-ct-message');
+                const result = document.getElementById('almamed-ct-result');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let resultId = null;
+                let currentStatus = 'idle';
+
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    submit.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/almamed/category-text-maker/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    resultId = data.result_id || resultId;
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed' && resultId) {
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success d-flex align-items-center flex-wrap gap-2';
+                        alert.setAttribute('role', 'alert');
+                        const text = document.createElement('span');
+                        text.textContent = 'Основной текст подготовлен.';
+                        const link = document.createElement('a');
+                        link.href = `/download/almamed/category-text-maker/${encodeURIComponent(resultId)}`;
+                        link.className = 'btn btn-sm btn-success';
+                        link.download = '';
+                        link.textContent = 'Скачать TXT';
+                        alert.append(text, link);
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить сценарий. Проверь журнал этапов.');
+                    }
+                };
+
+                form.addEventListener('submit', async (event) => {
+                    event.preventDefault();
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    submit.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = 'Запуск сценария…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('log_id', logId);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/almamed/category-text-maker', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить сценарий.');
+                        resultId = data.result_id;
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        submit.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить заполнение основного текста.');
+                    }
+                });
+
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущий этап завершится перед ней.';
+                    try {
+                        const response = await fetch('/almamed/category-text-maker/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
+        <script>
+            (() => {
+                const engine = document.getElementById('almamed-ct-search-engine');
+                const location = document.getElementById('almamed-ct-location');
+                const providerModel = document.getElementById('almamed-ct-provider-model');
                 const loadLocations = async () => {
                     const moduleId = engine.value === 'google' ? 'google_serp' : 'serp';
                     location.disabled = true;

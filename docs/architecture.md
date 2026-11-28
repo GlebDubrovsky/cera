@@ -46,7 +46,7 @@
 ### `modules/openai_api/`
 
 - `service.py:chat_completion` — публичный независимый от FastAPI клиент OpenAI Chat Completions; поддерживает выбор `provider_id` и модели, сохраняя настройки температуры, токенов и reasoning.
-- `retry.py:chat_completion_with_retries` — общий обёрточный инструмент с ограниченным экспоненциальным ожиданием: повторяет временные сетевые/серверные ошибки и ответы, отклонённые переданным валидатором; постоянные ошибки API, конфигурации и входных данных не повторяет. Пока используется только сценарием `product_anons_maker` как пилот.
+- `retry.py:chat_completion_with_retries` — общий обёрточный инструмент с ограниченным экспоненциальным ожиданием: повторяет временные сетевые/серверные ошибки и ответы, отклонённые переданным валидатором; постоянные ошибки API, конфигурации и входных данных не повторяет. Используется сценариями `product_anons_maker` и `category_text_maker`.
 - `service.py:list_models` — получает доступные модели из OpenAI-совместимого endpoint `/models` с серверным ключом.
 - `settings.py:list_providers` — читает список провайдеров и их безопасные для UI названия/модели по умолчанию из окружения; ключи остаются только на сервере.
 - `api/routers/openai_api.py` — REST-адаптер настроек провайдеров и моделей плюс `POST /api/openai/chat/completions`; сетевые вызовы выполняются вне event loop.
@@ -95,14 +95,21 @@
 
 ### `scenarios/product_anons_maker/`
 
-- `product_anons_maker.py:run_product_anons_maker(...)` — универсальный публичный сценарий подготовки товарных анонсов, не привязанный к конкретному сайту. Принимает необязательный `site_config` (профиль сайта из `CONFIG_PRODUCT_ANONS_MAKER`): если он не передан, профиль подбирается по домену через `_site_config`. Дополнительно принимает `stop_event` и `progress_callback`, чтобы интерфейс мог останавливать обработку и показывать прогресс.
+- `product_anons_maker.py:run_product_anons_maker(...)` — универсальный публичный сценарий подготовки товарных анонсов, не привязанный к конкретному сайту. Принимает необязательный `site_config` (профиль сайта из `SITE_CONFIGS` — раздел `product_anons_maker`): если он не передан, профиль подбирается по домену через `_site_config`. Дополнительно принимает `stop_event` и `progress_callback`, чтобы интерфейс мог останавливать обработку и показывать прогресс.
 - `get_product_id.py:get_product_id` — извлечение идентификатора товара по логике конкретного домена.
 - `api/routers/product_anons_maker.py` — HTTP-адаптер вкладки ALMAMED; запускает проектный сценарий `scenarios.almamed` через общий `JobManager`, отдаёт состояние, принимает запрос остановки и формирует TXT-файл после успешного завершения.
 - `templates/dashboard.html` — карточка ALMAMED блокирует повторный запуск, показывает состояние/прогресс, предоставляет остановку и подключает этапный SSE-журнал.
 
 ### `scenarios/almamed/`
 
-- `almamed_product_anons_maker.py:run_almamed_product_anons_maker(...)` — проектный сценарий подготовки анонсов для almamed.su; читает профиль `CONFIG_PRODUCT_ANONS_MAKER['almamed']` и передаёт его универсальному `run_product_anons_maker` как `site_config`. Пока не содержит собственной логики, но в дальнейшем здесь появятся проектные особенности, отличающие almamed от других сайтов.
+- `almamed_product_anons_maker.py:run_almamed_product_anons_maker(...)` — проектный сценарий подготовки анонсов для almamed.su; читает профиль `SITE_CONFIGS['almamed']['product_anons_maker']` и передаёт его универсальному `run_product_anons_maker` как `site_config`. Пока не содержит собственной логики, но в дальнейшем здесь появятся проектные особенности, отличающие almamed от других сайтов.
+- `almamed_category_text_maker.py:run_almamed_category_text_maker(...)` — проектный сценарий заполнения основного текста для almamed.su; читает профиль `SITE_CONFIGS['almamed']['category_text_maker']` и передаёт его универсальному `run_category_text_maker` как `site_config`.
+
+### `scenarios/category_text_maker/`
+
+- `category_text_maker.py:run_category_text_maker(...)` — универсальный публичный сценарий заполнения основного текста категории, не привязанный к сайту. Принимает необязательный `site_config` (профиль из `SITE_CONFIGS` — раздел `category_text_maker`): если не передан, профиль подбирается по домену. Этапы: загрузка категории и получение `category_name`; анализ релевантности по ключевой фразе (ТОП 20) и отбор слов по пересечению не менее 5, среднему количеству повторений в тексте не менее 1 и нулю повторений на целевой странице; три шага генерации через промпты `prompt_create_main_text_step_1/2/3.md` с валидацией «от маркера начала до маркера конца». Между итерациями пауза 2 секунды, остановка проверяется между этапами.
+- `api/routers/category_text_maker.py` — HTTP-адаптер вкладки ALMAMED «Основной текст»; запускает `run_almamed_category_text_maker` через `JobManager`, отдаёт состояние/остановку и формирует TXT.
+- `templates/dashboard.html` — вкладка «Основной текст» в карточке ALMAMED с селектами поисковой системы, региона, провайдера/модели, температуры и токенов.
 
 ### `scenarios/vilmed_product_desc/`
 
@@ -136,6 +143,7 @@
 - `shared/link_checker.py:check_link` — проверка доступности ссылки.
 - `shared/page_content.py:fetch_page_content` — получение публичной HTML-страницы с ограничением размера/редиректов и извлечение текста через CSS-селекторы.
 - `shared/prompt_templates.py:load_prompt_template`, `render_prompt_template` — загрузка Markdown-шаблонов из `shared/prompts/` и проверенная подстановка `{{variables}}`.
+- `shared/text_extraction.py:extract_between_markers` — общее извлечение фрагмента между маркерами начала и конца для валидаторов ответов ИИ; лишние символы до и после конструкции отбрасываются.
 - `shared/prompts/` — общие текстовые prompt-шаблоны, не содержащие логики исполнения.
 - `shared/directory_cleanup.py:clear_directory` — очистка содержимого указанного каталога.
 

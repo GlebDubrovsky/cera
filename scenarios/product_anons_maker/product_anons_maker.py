@@ -11,7 +11,7 @@ from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from config.config import CONFIG_PRODUCT_ANONS_MAKER, HEADERS
+from config.config import HEADERS, SITE_CONFIGS
 from modules.openai_api import chat_completion_with_retries
 from modules.openai_api.retry import OpenAIRequestCancelledError
 from modules.relevance_analyzer.export import build_tlp_main_forms
@@ -192,7 +192,10 @@ def _request_page(url: str) -> str:
 def _site_config(url: str) -> Mapping[str, str]:
     print('[PRODUCT_ANONS_MAKER][SITE_CONFIG][START] Подбор конфигурации по домену страницы.', flush=True)
     hostname = (urlsplit(url).hostname or '').casefold().removeprefix('www.')
-    for site_config in CONFIG_PRODUCT_ANONS_MAKER.values():
+    for site_profiles in SITE_CONFIGS.values():
+        site_config = site_profiles.get('product_anons_maker')
+        if site_config is None:
+            continue
         configured_domain = str(site_config['domain']).casefold()
         if hostname == configured_domain or hostname.endswith(f'.{configured_domain}'):
             print(
@@ -248,8 +251,9 @@ def run_product_anons_maker(
     """Создаёт анонсы товаров категории; функция доступна для прямого вызова из Python.
 
     Универсальный движок не привязан к конкретному сайту: при вызове без
-    ``site_config`` профиль подбирается по домену из ``CONFIG_PRODUCT_ANONS_MAKER``,
-    а проектный сценарий может передать готовый профиль явно.
+    ``site_config`` профиль подбирается по домену из ``SITE_CONFIGS``
+    (раздел ``product_anons_maker``), а проектный сценарий может передать
+    готовый профиль явно.
     """
     print('[PRODUCT_ANONS_MAKER][START][SUCCESS] Запуск сценария заполнения анонсов.', flush=True)
     report = progress_callback or (lambda **_: None)

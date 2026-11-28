@@ -12,10 +12,10 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable, Mapping
 
-from config.config import CONFIG_PRODUCT_ANONS_MAKER
+from config.config import SITE_CONFIGS
 from scenarios.product_anons_maker import ProductAnonsResult, run_product_anons_maker
 
-ALMAMED_SITE_CONFIG: Mapping[str, str] = CONFIG_PRODUCT_ANONS_MAKER['almamed']
+ALMAMED_SITE_CONFIG: Mapping[str, str] = SITE_CONFIGS['almamed']['product_anons_maker']
 
 
 def run_almamed_product_anons_maker(
