@@ -10,7 +10,8 @@ from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from scenarios.product_anons_maker import ProductAnonsMakerStopped, run_product_anons_maker
+from scenarios.almamed import run_almamed_product_anons_maker
+from scenarios.product_anons_maker import ProductAnonsMakerStopped
 from shared.log_stream import run_with_log_capture
 from shared.temp_storage import manage_temp_dir
 
@@ -29,7 +30,7 @@ def _run_product_anons_job(category_url: str, key_phrase: str, search_engine: st
     if not separator or not provider_id or not model:
         raise ValueError('Выбери поставщика и модель OpenAI API.')
     try:
-        result = run_product_anons_maker(
+        result = run_almamed_product_anons_maker(
             category_url, key_phrase, search_engine=search_engine, location_code=location_code,
             provider_id=provider_id, model=model, temperature=temperature, max_tokens=max_tokens,
             stop_event=stop_event, progress_callback=progress_callback,

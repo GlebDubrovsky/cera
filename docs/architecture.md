@@ -95,9 +95,14 @@
 
 ### `scenarios/product_anons_maker/`
 
-- `product_anons_maker.py:run_product_anons_maker(...)` — публичный сценарий подготовки товарных анонсов; принимает необязательные `stop_event` и `progress_callback`, чтобы прямые вызовы оставались возможны, а интерфейс мог остановить обработку между операциями и показывать прогресс.
-- `api/routers/product_anons_maker.py` — запускает сценарий через общий `JobManager`, отдаёт состояние, принимает запрос остановки и формирует TXT-файл после успешного завершения.
+- `product_anons_maker.py:run_product_anons_maker(...)` — универсальный публичный сценарий подготовки товарных анонсов, не привязанный к конкретному сайту. Принимает необязательный `site_config` (профиль сайта из `CONFIG_PRODUCT_ANONS_MAKER`): если он не передан, профиль подбирается по домену через `_site_config`. Дополнительно принимает `stop_event` и `progress_callback`, чтобы интерфейс мог останавливать обработку и показывать прогресс.
+- `get_product_id.py:get_product_id` — извлечение идентификатора товара по логике конкретного домена.
+- `api/routers/product_anons_maker.py` — HTTP-адаптер вкладки ALMAMED; запускает проектный сценарий `scenarios.almamed` через общий `JobManager`, отдаёт состояние, принимает запрос остановки и формирует TXT-файл после успешного завершения.
 - `templates/dashboard.html` — карточка ALMAMED блокирует повторный запуск, показывает состояние/прогресс, предоставляет остановку и подключает этапный SSE-журнал.
+
+### `scenarios/almamed/`
+
+- `almamed_product_anons_maker.py:run_almamed_product_anons_maker(...)` — проектный сценарий подготовки анонсов для almamed.su; читает профиль `CONFIG_PRODUCT_ANONS_MAKER['almamed']` и передаёт его универсальному `run_product_anons_maker` как `site_config`. Пока не содержит собственной логики, но в дальнейшем здесь появятся проектные особенности, отличающие almamed от других сайтов.
 
 ### `scenarios/vilmed_product_desc/`
 

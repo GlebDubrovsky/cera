@@ -241,19 +241,26 @@ def run_product_anons_maker(
     temperature: float | None = None,
     max_tokens: int | None = None,
     provider_id: str | None = None,
+    site_config: Mapping[str, str] | None = None,
     stop_event: threading.Event | None = None,
     progress_callback: Callable[..., None] | None = None,
 ) -> ProductAnonsResult:
-    """Создаёт анонсы товаров категории; функция доступна для прямого вызова из Python."""
+    """Создаёт анонсы товаров категории; функция доступна для прямого вызова из Python.
+
+    Универсальный движок не привязан к конкретному сайту: при вызове без
+    ``site_config`` профиль подбирается по домену из ``CONFIG_PRODUCT_ANONS_MAKER``,
+    а проектный сценарий может передать готовый профиль явно.
+    """
     print('[PRODUCT_ANONS_MAKER][START][SUCCESS] Запуск сценария заполнения анонсов.', flush=True)
     report = progress_callback or (lambda **_: None)
     _check_stop(stop_event, 'START')
     category_url = validate_public_url(category_url)
     if not key_phrase.strip():
         raise ValueError('Укажи ключевую фразу.')
-    site_config = _site_config(category_url)
+    if site_config is None:
+        site_config = _site_config(category_url)
     print(
-        f"[PRODUCT_ANONS_MAKER][CONFIG][SUCCESS] _site_config выбрала профиль "
+        f"[PRODUCT_ANONS_MAKER][CONFIG][SUCCESS] Используется профиль "
         f"{site_config['domain']} для обработки страницы.", flush=True,
     )
 
