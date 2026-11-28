@@ -257,22 +257,90 @@ def run_product_anons_maker(
         f"{site_config['domain']} для обработки страницы.", flush=True,
     )
 
-    # Этап 1. Читаем только первый настроенный список и сохраняем карточки
-    # вместе с собственным описанием, чтобы отсутствующие поля не смещали данные.
+    # Загружаем страницу категории один раз: имя категории требуется для шага 6,
+    # а список карточек разбираем ниже, после анализа релевантности.
     print('[PRODUCT_ANONS_MAKER][CATEGORY][START] Загрузка страницы категории.', flush=True)
     category_html = _request_page(category_url)
     _check_stop(stop_event, 'CATEGORY')
     print(f'[PRODUCT_ANONS_MAKER][CATEGORY][SUCCESS] Получен HTML категории: {len(category_html)} символов.', flush=True)
     category_document = BeautifulSoup(category_html, 'html.parser')
     category_title = category_document.select_one(str(site_config['category_name']))
-    product_list = category_document.select_one(str(site_config['products_list']))
-    if category_title is None or product_list is None:
+    if category_title is None:
         print(
-            '[PRODUCT_ANONS_MAKER][CATEGORY][FAILURE] На странице категории не найдены '
-            'название или список товаров.', flush=True,
+            '[PRODUCT_ANONS_MAKER][CATEGORY][FAILURE] На странице категории не найдено '
+            'название категории.', flush=True,
         )
-        raise ValueError('На странице категории не найдены название или список товаров.')
+        raise ValueError('На странице категории не найдено название категории.')
     category_name = category_title.get_text(' ', strip=True)
+    print(
+        f'[PRODUCT_ANONS_MAKER][CATEGORY][SUCCESS] Название категории получено: '
+        f'{len(category_name)} символов.', flush=True,
+    )
+
+    # Этап 6. Анализ релевантности по ключевой фразе с тремя попытками, отбор
+    # слов с пересечением не менее пяти сайтов и получение важных слов.
+    print('[PRODUCT_ANONS_MAKER][RELEVANCE][START] Запуск анализа релевантности; попыток: 3.', flush=True)
+    words: list[str] = []
+    last_relevance_error: Exception | None = None
+    for attempt in range(1, 4):
+        _check_stop(stop_event, 'RELEVANCE')
+        print(
+            f'[PRODUCT_ANONS_MAKER][RELEVANCE][ATTEMPT] Попытка {attempt}/3: '
+            'запрос выдачи и отбор слов.', flush=True,
+        )
+        try:
+            relevance = run_relevance_from_serp(
+                {'link': category_url, 'phrase': key_phrase, 'separator': 3, 'conjunctions': False},
+                search_engine=search_engine, location_code=location_code, top_n=20,
+            )
+            words = [str(row[0]) for row in build_tlp_main_forms(relevance)
+                     if int(str(row[5]).split(maxsplit=1)[0]) >= 5]
+        except Exception as error:
+            last_relevance_error = error
+            print(
+                f'[PRODUCT_ANONS_MAKER][RELEVANCE][RETRY] Попытка {attempt}/3 завершилась '
+                f'ошибкой {type(error).__name__}.', flush=True,
+            )
+        if words:
+            break
+        if attempt < 3:
+            time.sleep(MIN_ITERATION_DELAY_SECONDS * attempt)
+    if not words:
+        print(
+            '[PRODUCT_ANONS_MAKER][RELEVANCE][FAILURE] За 3 попытки не получены слова '
+            'с пересечением не менее пяти сайтов.', flush=True,
+        )
+        if last_relevance_error is not None:
+            raise last_relevance_error
+        raise ValueError('В анализе релевантности нет слов с пересечением не менее пяти сайтов.')
+    print(
+        f'[PRODUCT_ANONS_MAKER][RELEVANCE][SUCCESS] Получены слова с пересечением не менее 5: '
+        f'{len(words)}.', flush=True,
+    )
+
+    _check_stop(stop_event, 'IMPORTANT_WORDS')
+    print('[PRODUCT_ANONS_MAKER][IMPORTANT_WORDS][START] Передача отобранных слов в шаблон шага 2.', flush=True)
+    important_words = _ask(
+        IMPORTANT_WORDS_PROMPT,
+        {'category_name': category_name, 'words_list': ', '.join(words)},
+        model=model, temperature=temperature, max_tokens=max_tokens, provider_id=provider_id,
+        stop_event=stop_event,
+    )
+    print(
+        f'[PRODUCT_ANONS_MAKER][IMPORTANT_WORDS][SUCCESS] Получен список важных слов: '
+        f'{len(important_words)} символов.', flush=True,
+    )
+
+    # Этап 1. Читаем первый настроенный список и сохраняем карточки вместе с
+    # собственным описанием, чтобы отсутствующие поля не смещали данные.
+    print('[PRODUCT_ANONS_MAKER][PRODUCTS][START] Разбор списка карточек категории.', flush=True)
+    product_list = category_document.select_one(str(site_config['products_list']))
+    if product_list is None:
+        print(
+            '[PRODUCT_ANONS_MAKER][PRODUCTS][FAILURE] На странице категории не найден '
+            'список товаров.', flush=True,
+        )
+        raise ValueError('На странице категории не найден список товаров.')
     all_products: dict[str, dict[str, str]] = {}
 
     product_cards = product_list.select(str(site_config['product_card']))
@@ -410,8 +478,7 @@ def run_product_anons_maker(
                processed_count=index + 1, error_count=0,
                message=f'Подготовлены характеристики: {index + 1}/{len(empty_anonses)}.')
 
-    # Этапы 3–5. Строим структуру, получаем TLP из анализа релевантности,
-    # отбираем слова с пересечением от пяти и формируем финальный HTML.
+    # Этап 3. Строим структуру описаний для всех товаров категории.
     _check_stop(stop_event, 'STRUCTURE')
     print('[PRODUCT_ANONS_MAKER][STRUCTURE][START] Подготовка списка названий всех товаров и вызов _ask.', flush=True)
     structure = _ask(
@@ -423,40 +490,12 @@ def run_product_anons_maker(
     print(f'[PRODUCT_ANONS_MAKER][STRUCTURE][SUCCESS] _ask вернула структуру: {len(structure)} символов.', flush=True)
     report(total_count=len(empty_anonses), candidate_count=len(empty_anonses),
            processed_count=len(empty_anonses), error_count=0,
-           message='Структура характеристик подготовлена; запускается анализ релевантности.')
+           message='Структура характеристик подготовлена; запускается сборка финального HTML.')
 
-    print('[PRODUCT_ANONS_MAKER][RELEVANCE][START] Запуск анализа релевантности.', flush=True)
-    _check_stop(stop_event, 'RELEVANCE')
-    relevance = run_relevance_from_serp(
-        {'link': category_url, 'phrase': key_phrase, 'separator': 3, 'conjunctions': False},
-        search_engine=search_engine, location_code=location_code, top_n=20,
-    )
-    print('[PRODUCT_ANONS_MAKER][RELEVANCE][SUCCESS] Анализ релевантности завершён.', flush=True)
-    words = [str(row[0]) for row in build_tlp_main_forms(relevance)
-             if int(str(row[5]).split(maxsplit=1)[0]) >= 5]
-    print(
-        f'[PRODUCT_ANONS_MAKER][RELEVANCE][INFO] build_tlp_main_forms вернула строки таблицы; '
-        f'слов с пересечением не менее 5: {len(words)}.', flush=True,
-    )
-    if not words:
-        print(
-            '[PRODUCT_ANONS_MAKER][RELEVANCE][FAILURE] В анализе релевантности нет слов '
-            'с пересечением не менее пяти сайтов.', flush=True,
-        )
-        raise ValueError('В анализе релевантности нет слов с пересечением не менее пяти сайтов.')
-
-    _check_stop(stop_event, 'IMPORTANT_WORDS')
-    print('[PRODUCT_ANONS_MAKER][IMPORTANT_WORDS][START] Передача отобранных слов в шаблон шага 2.', flush=True)
-    important_words = _ask(
-        IMPORTANT_WORDS_PROMPT,
-        {'category_name': category_name, 'words_list': ', '.join(words)},
-        model=model, temperature=temperature, max_tokens=max_tokens, provider_id=provider_id,
-        stop_event=stop_event,
-    )
     product_specs = '\n\n'.join(item['specifications'] for item in empty_anonses.values())
     print(
-        f'[PRODUCT_ANONS_MAKER][IMPORTANT_WORDS][SUCCESS] Получен список важных слов; '
-        f'собраны спецификации {len(empty_anonses)} товаров ({len(product_specs)} символов).', flush=True,
+        f'[PRODUCT_ANONS_MAKER][SPECS_JOIN][SUCCESS] Собраны спецификации '
+        f'{len(empty_anonses)} товаров ({len(product_specs)} символов).', flush=True,
     )
     _check_stop(stop_event, 'FINAL')
     print('[PRODUCT_ANONS_MAKER][FINAL][START] Вызов финального шаблона с характеристиками, структурой и словами.', flush=True)

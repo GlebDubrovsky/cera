@@ -26,12 +26,12 @@ class ProductAnonsMakerRetryTests(unittest.TestCase):
             '<div id="page-content"><input name="product_id" value="42">Описание</div>'
         )
         model_responses = [
+            "монитор медицинский",
             "ответ не по формату",
             '<h4 class="product_name">Товар тестовый</h4>'
             '<span class="product_id">42</span>'
             '<ul class="product_desc"><li>Характеристика</li></ul>',
             "Вес, размер",
-            "монитор медицинский",
             '<h4 class="product_name">Товар тестовый</h4>'
             '<span class="product_id">42</span>'
             '<ul class="product_desc"><li>Компактный монитор</li></ul>',
@@ -72,9 +72,9 @@ class ProductAnonsMakerRetryTests(unittest.TestCase):
         self.assertEqual(result.category_name, "Категория")
         self.assertIn("<ul class=\"product_desc\"><li>Компактный монитор</li></ul>", result.answer)
         prompt_contents = [call.args[0][0]["content"] for call in completion_runner.call_args_list]
-        self.assertEqual(prompt_contents[0], prompt_contents[1])
-        self.assertIn("Категория", prompt_contents[2])
-        self.assertIn("слово", prompt_contents[3])
+        self.assertIn("слово", prompt_contents[0])
+        self.assertEqual(prompt_contents[1], prompt_contents[2])
+        self.assertIn("Категория", prompt_contents[3])
 
 
 if __name__ == "__main__":
