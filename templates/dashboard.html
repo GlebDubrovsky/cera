@@ -730,12 +730,12 @@
                                 <span id="almamed-product-anons-loader" class="spinner-border spinner-border-sm ms-2" hidden
                                     role="status" aria-label="Выполняется"></span>
                             </button>
-                            <button class="btn btn-outline-danger" id="almamed-product-anons-stop" type="button" disabled>Остановить</button>
-                            <span class="badge text-bg-secondary" id="almamed-product-anons-status">Ожидает запуска</span>
+                            <button class="btn btn-outline-danger" id="almamed-product-anons-stop" type="button" disabled hidden>Остановить</button>
+                            <span class="badge text-bg-secondary" id="almamed-product-anons-status" hidden>Ожидает запуска</span>
                             </div>
                         </form>
                         <div class="progress mt-3" role="progressbar" aria-label="Прогресс заполнения анонсов"
-                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="almamed-product-anons-progress-track">
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="almamed-product-anons-progress-track" hidden>
                             <div class="progress-bar" id="almamed-product-anons-progress" style="width: 0%"></div>
                         </div>
                         <div class="small text-muted mt-2" id="almamed-product-anons-message" aria-live="polite"></div>
@@ -771,12 +771,18 @@
                     alert.textContent = text;
                     result.replaceChildren(alert);
                 };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
                 const renderStatus = (data) => {
                     currentStatus = data.status || 'idle';
                     const active = activeStatuses.has(currentStatus);
                     const total = Number(data.candidate_count || data.total_count || 0);
                     const processed = Number(data.processed_count || 0);
                     const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
                     submit.disabled = active;
                     stop.disabled = data.status !== 'running';
                     status.textContent = labels[data.status] || data.status;
@@ -831,6 +837,7 @@
                     }
                     submit.disabled = true;
                     stop.disabled = true;
+                    setRunControlsVisible(true);
                     result.replaceChildren();
                     logOutput.textContent = '';
                     progress.style.width = '0%';
@@ -877,6 +884,7 @@
                         logStatus.textContent = 'ошибка';
                         submit.disabled = false;
                         stop.disabled = true;
+                        setRunControlsVisible(false);
                         status.textContent = labels.failed;
                         status.className = 'badge text-bg-danger';
                         showError(error.name === 'AbortError'
