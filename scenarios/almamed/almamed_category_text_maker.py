@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping
 from config.config import SITE_CONFIGS
 from scenarios.category_text_maker import CategoryTextResult, run_category_text_maker
 
-ALMAMED_CATEGORY_TEXT_SITE_CONFIG: Mapping[str, str] = SITE_CONFIGS['almamed']['category_text_maker']
+ALMAMED_CATEGORY_TEXT_SITE_CONFIG: Mapping[str, str] = SITE_CONFIGS['almamed']
 
 
 def run_almamed_category_text_maker(

@@ -167,10 +167,7 @@ def _request_page(url: str) -> str:
 def _site_config(url: str) -> Mapping[str, str]:
     print('[CATEGORY_TEXT_MAKER][SITE_CONFIG][START] Подбор конфигурации по домену страницы.', flush=True)
     hostname = (urlsplit(url).hostname or '').casefold().removeprefix('www.')
-    for site_profiles in SITE_CONFIGS.values():
-        site_config = site_profiles.get('category_text_maker')
-        if site_config is None:
-            continue
+    for site_config in SITE_CONFIGS.values():
         configured_domain = str(site_config['domain']).casefold()
         if hostname == configured_domain or hostname.endswith(f'.{configured_domain}'):
             print(
@@ -226,8 +223,8 @@ def run_category_text_maker(
     """Создаёт основной текст категории; доступна для прямого вызова из Python.
 
     Универсальный движок не привязан к сайту: при вызове без ``site_config``
-    профиль подбирается по домену из ``SITE_CONFIGS`` (раздел
-    ``category_text_maker``), а проектный сценарий передаёт готовый профиль явно.
+    профиль подбирается по домену из ``SITE_CONFIGS``, а проектный сценарий
+    передаёт готовый профиль явно.
     """
     print('[CATEGORY_TEXT_MAKER][START][SUCCESS] Запуск сценария заполнения основного текста.', flush=True)
     report = progress_callback or (lambda **_: None)
