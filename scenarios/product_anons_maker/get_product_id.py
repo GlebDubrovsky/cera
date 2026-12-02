@@ -1,5 +1,6 @@
 """Извлечение идентификатора товара по доменному формату страницы."""
 
+import re
 from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
@@ -8,7 +9,11 @@ from config.config import SITE_CONFIGS
 
 
 def get_product_id(product_url: str, product_content: str) -> str:
-    """Возвращает ID товара ALMAMED из HTML-контента страницы.
+    """Возвращает ID товара из HTML-контента страницы по доменному формату.
+
+    Для каждого домена способ извлечения задаётся в SITE_CONFIGS:
+    либо значением атрибута элемента (product_id_attribute),
+    либо регулярным выражением по HTML элемента (product_id_pattern).
 
     Args:
         product_url: Абсолютный URL страницы товара; домен выбирает формат извлечения.
@@ -36,8 +41,15 @@ def get_product_id(product_url: str, product_content: str) -> str:
 
     document = BeautifulSoup(product_content, "html.parser")
     product_id_element = document.select_one(str(site_config['product_id']))
-    id_attribute = str(site_config['product_id_attribute'])
-    product_id = str(product_id_element.get(id_attribute, "")).strip() if product_id_element else ""
+    product_id = ""
+    if product_id_element is not None:
+        id_pattern = str(site_config.get('product_id_pattern', '')).strip()
+        if id_pattern:
+            match = re.search(id_pattern, str(product_id_element))
+            product_id = match.group(1).strip() if match else ""
+        else:
+            id_attribute = str(site_config.get('product_id_attribute', ''))
+            product_id = str(product_id_element.get(id_attribute, "")).strip()
     if not product_id:
         print(
             "[PRODUCT_ANONS_MAKER][GET_PRODUCT_ID][FAILURE] На странице товара не найден ID.",

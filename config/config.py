@@ -25,7 +25,7 @@ SITE_CONFIGS = {
     'almamed': {
         'domain': 'almamed.su',
         'category_name': '.title_h1.category-name',
-        'products_list': 'ul.product-list:first-of-type',
+        'products_list': 'ul.product-list',
         'product_card': 'li[itemtype="https://schema.org/Product"]',
         'product_url': 'span[itemprop="name"] a',
         'product_name': 'h1 span[itemprop="name"]',
@@ -33,8 +33,51 @@ SITE_CONFIGS = {
         # Логика извлечения ID по доменам находится в scenarios/product_anons_maker/get_product_id.py.
         'product_id': 'input[name="product_id"]',
         'product_id_attribute': 'value',
+        'product_id_pattern': '',
         'product_content': 'div#page-content',
     },
+    'lorshop': {
+        'domain': 'lorshop.ru',
+        'category_name': 'h1.title',
+        'products_list': 'div.goods__list',
+        'product_card': 'div.goods__item',
+        'product_url': 'a.goods__name',
+        'product_name': 'h1.title',
+        'product_desc': 'div.goods__text',
+        # Логика извлечения ID по доменам находится в scenarios/product_anons_maker/get_product_id.py.
+        'product_id': 'a.cart__basket',
+        'product_id_attribute': '',
+        'product_id_pattern': r'addToBasket2\(\s*(\d+)',
+        'product_content': 'div.main.overflow-hidden',
+    },
+    'gnkmed': {
+        'domain': 'gnkmed.ru',
+        'category_name': 'h1.title',
+        'products_list': 'div.goods__list',
+        'product_card': 'div.goods__item',
+        'product_url': 'a.goods__name',
+        'product_name': 'h1.title',
+        'product_desc': 'div.goods__text',
+        # Логика извлечения ID по доменам находится в scenarios/product_anons_maker/get_product_id.py.
+        'product_id': 'a.cart__basket',
+        'product_id_attribute': '',
+        'product_id_pattern': r'addToBasket2\(\s*(\d+)',
+        'product_content': 'div.main.overflow-hidden',
+    },
+    'riester': {
+        'domain': 'riester.su',
+        'category_name': 'h1.title',
+        'products_list': 'div.goods__list',
+        'product_card': 'div.goods__item',
+        'product_url': 'a.goods__name',
+        'product_name': 'h1.title',
+        'product_desc': 'div.goods__text',
+        # Логика извлечения ID по доменам находится в scenarios/product_anons_maker/get_product_id.py.
+        'product_id': 'a.cart__basket',
+        'product_id_attribute': '',
+        'product_id_pattern': r'addToBasket2\(\s*(\d+)',
+        'product_content': 'div.main.overflow-hidden',
+    }
 }
 
 CONFIG_LINK_SELECTION_BAR_TAGS = {

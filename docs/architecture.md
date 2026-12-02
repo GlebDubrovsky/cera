@@ -10,7 +10,7 @@
 | `api/routers/` | HTTP/UI-адаптеры: принимают запрос, преобразуют ввод/вывод и вызывают логику приложения. Здесь не размещается основная логика возможностей. |
 | `modules/` | Функциональные возможности продукта, сгруппированные по назначению или сервису. Ядро должно иметь вызываемую из Python точку входа и не зависеть от FastAPI. |
 | `shared/` | Общие инфраструктурные компоненты и утилиты, которые действительно используются несколькими возможностями. Это не место для логики, специфичной одной функции продукта. |
-| `scenarios/` | Кодовые сценарии, координирующие функциональные модули и общие утилиты через Python-точки входа; содержит сценарии NEWS, заполнения анонсов ALMAMED и обработки таблицы Vilmed в `scenarios/vilmed_product_desc/`. |
+| `scenarios/` | Кодовые сценарии, координирующие функциональные модули и общие утилиты через Python-точки входа; содержит сценарии NEWS, заполнения анонсов и основного текста для поддерживаемых сайтов (almamed, lorshop, gnkmed, riester) и обработки таблицы Vilmed в `scenarios/vilmed_product_desc/`. |
 | `config/` | Общая конфигурация приложения. Настройки конкретной возможности или сервиса хранятся рядом с её кодом. Секреты читаются из окружения; не записывать их в документацию. |
 | `tests/` | Автоматические тесты и отдельно расположенные ручные инструменты запуска. |
 | `templates/`, `static/` | HTML-шаблоны и статические ресурсы пользовательского интерфейса. |
@@ -97,19 +97,34 @@
 
 - `product_anons_maker.py:run_product_anons_maker(...)` — универсальный публичный сценарий подготовки товарных анонсов, не привязанный к конкретному сайту. Принимает необязательный `site_config` (профиль сайта из `SITE_CONFIGS`): если он не передан, профиль подбирается по домену через `_site_config`. Дополнительно принимает `stop_event` и `progress_callback`, чтобы интерфейс мог останавливать обработку и показывать прогресс.
 - `get_product_id.py:get_product_id` — извлечение идентификатора товара по логике конкретного домена.
-- `api/routers/product_anons_maker.py` — HTTP-адаптер вкладки ALMAMED; запускает проектный сценарий `scenarios.almamed` через общий `JobManager`, отдаёт состояние, принимает запрос остановки и формирует TXT-файл после успешного завершения.
-- `templates/dashboard.html` — карточка ALMAMED блокирует повторный запуск, показывает состояние/прогресс, предоставляет остановку и подключает этапный SSE-журнал.
+- `api/routers/product_anons_maker.py` — HTTP-адаптер заполнения анонсов; маршрут параметризован сайтом (`/{site}/product-anons-maker`), выбирает проектный сценарий по словарю `SITE_RUNNERS` (almamed, lorshop, gnkmed, riester), запускает его через общий `JobManager`, отдаёт состояние, принимает остановку и формирует TXT-файл после успешного завершения.
+- `templates/dashboard.html` — карточки ALMAMED, LORSHOP, GNKMED и RIESTER блокируют повторный запуск, показывают состояние/прогресс, предоставляют остановку и подключают этапный SSE-журнал.
 
 ### `scenarios/almamed/`
 
 - `almamed_product_anons_maker.py:run_almamed_product_anons_maker(...)` — проектный сценарий подготовки анонсов для almamed.su; читает профиль `SITE_CONFIGS['almamed']` и передаёт его универсальному `run_product_anons_maker` как `site_config`. Пока не содержит собственной логики, но в дальнейшем здесь появятся проектные особенности, отличающие almamed от других сайтов.
 - `almamed_category_text_maker.py:run_almamed_category_text_maker(...)` — проектный сценарий заполнения основного текста для almamed.su; читает профиль `SITE_CONFIGS['almamed']` и передаёт его универсальному `run_category_text_maker` как `site_config`.
 
+### `scenarios/lorshop/`
+
+- `lorshop_product_anons_maker.py:run_lorshop_product_anons_maker(...)` — проектный сценарий подготовки анонсов для lorshop.ru; читает профиль `SITE_CONFIGS['lorshop']` и передаёт его универсальному `run_product_anons_maker` как `site_config`.
+- `lorshop_category_text_maker.py:run_lorshop_category_text_maker(...)` — проектный сценарий заполнения основного текста для lorshop.ru; читает профиль `SITE_CONFIGS['lorshop']` и передаёт его универсальному `run_category_text_maker` как `site_config`.
+
+### `scenarios/gnkmed/`
+
+- `gnkmed_product_anons_maker.py:run_gnkmed_product_anons_maker(...)` — проектный сценарий подготовки анонсов для gnkmed.ru; читает профиль `SITE_CONFIGS['gnkmed']` и передаёт его универсальному `run_product_anons_maker` как `site_config`.
+- `gnkmed_category_text_maker.py:run_gnkmed_category_text_maker(...)` — проектный сценарий заполнения основного текста для gnkmed.ru; читает профиль `SITE_CONFIGS['gnkmed']` и передаёт его универсальному `run_category_text_maker` как `site_config`.
+
+### `scenarios/riester/`
+
+- `riester_product_anons_maker.py:run_riester_product_anons_maker(...)` — проектный сценарий подготовки анонсов для riester.su; читает профиль `SITE_CONFIGS['riester']` и передаёт его универсальному `run_product_anons_maker` как `site_config`.
+- `riester_category_text_maker.py:run_riester_category_text_maker(...)` — проектный сценарий заполнения основного текста для riester.su; читает профиль `SITE_CONFIGS['riester']` и передаёт его универсальному `run_category_text_maker` как `site_config`.
+
 ### `scenarios/category_text_maker/`
 
 - `category_text_maker.py:run_category_text_maker(...)` — универсальный публичный сценарий заполнения основного текста категории, не привязанный к сайту. Принимает необязательный `site_config` (профиль из `SITE_CONFIGS`): если не передан, профиль подбирается по домену. Этапы: загрузка категории и получение `category_name`; анализ релевантности по ключевой фразе (ТОП 20) и отбор слов по пересечению не менее 5, среднему количеству повторений в тексте не менее 1 и нулю повторений на целевой странице; три шага генерации через промпты `prompt_create_main_text_step_1/2/3.md` с валидацией «от маркера начала до маркера конца». Между итерациями пауза 2 секунды, остановка проверяется между этапами.
-- `api/routers/category_text_maker.py` — HTTP-адаптер вкладки ALMAMED «Основной текст»; запускает `run_almamed_category_text_maker` через `JobManager`, отдаёт состояние/остановку и формирует TXT.
-- `templates/dashboard.html` — вкладка «Основной текст» в карточке ALMAMED с селектами поисковой системы, региона, провайдера/модели, температуры и токенов.
+- `api/routers/category_text_maker.py` — HTTP-адаптер заполнения основного текста; маршрут параметризован сайтом (`/{site}/category-text-maker`), выбирает проектный сценарий по словарю `SITE_RUNNERS` (almamed, lorshop, gnkmed, riester), отдаёт состояние/остановку и формирует TXT.
+- `templates/dashboard.html` — вкладка «Основной текст» в карточках ALMAMED, LORSHOP, GNKMED и RIESTER с селектами поисковой системы, региона, провайдера/модели, температуры и токенов.
 
 ### `scenarios/vilmed_product_desc/`
 

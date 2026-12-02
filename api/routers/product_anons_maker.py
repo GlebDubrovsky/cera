@@ -1,4 +1,4 @@
-"""HTTP-адаптер сценария заполнения товарных анонсов."""
+"""HTTP-адаптер сценария заполнения товарных анонсов для поддерживаемых сайтов."""
 
 from __future__ import annotations
 
@@ -11,26 +11,41 @@ from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from scenarios.almamed import run_almamed_product_anons_maker
+from scenarios.lorshop import run_lorshop_product_anons_maker
+from scenarios.gnkmed import run_gnkmed_product_anons_maker
+from scenarios.riester import run_riester_product_anons_maker
 from scenarios.product_anons_maker import ProductAnonsMakerStopped
 from shared.log_stream import run_with_log_capture
 from shared.temp_storage import manage_temp_dir
 
 router = APIRouter()
 WORK_TYPE = 'product_anons_maker'
-JOB_ID = 'product_anons_maker_almamed'
-_result_id: str | None = None
+
+SITE_RUNNERS = {
+    'almamed': run_almamed_product_anons_maker,
+    'lorshop': run_lorshop_product_anons_maker,
+    'gnkmed': run_gnkmed_product_anons_maker,
+    'riester': run_riester_product_anons_maker,
+}
+
+_result_ids: dict[str, str | None] = {}
 _result_lock = threading.Lock()
 
 
-def _run_product_anons_job(category_url: str, key_phrase: str, search_engine: str,
-                           location_code: int, provider_model: str, temperature: float,
-                           max_tokens: int, request_id: str, *, stop_event: threading.Event,
+def _job_id(site: str) -> str:
+    return f'product_anons_maker_{site}'
+
+
+def _run_product_anons_job(runner: Callable[..., object], category_url: str, key_phrase: str,
+                           search_engine: str, location_code: int, provider_model: str,
+                           temperature: float, max_tokens: int, request_id: str, *,
+                           stop_event: threading.Event,
                            progress_callback: Callable[..., None]) -> None:
     provider_id, separator, model = provider_model.partition('|')
     if not separator or not provider_id or not model:
         raise ValueError('Выбери поставщика и модель OpenAI API.')
     try:
-        result = run_almamed_product_anons_maker(
+        result = runner(
             category_url, key_phrase, search_engine=search_engine, location_code=location_code,
             provider_id=provider_id, model=model, temperature=temperature, max_tokens=max_tokens,
             stop_event=stop_event, progress_callback=progress_callback,
@@ -58,8 +73,9 @@ def _run_product_anons_job(category_url: str, key_phrase: str, search_engine: st
         raise
 
 
-@router.post('/almamed/product-anons-maker')
+@router.post('/{site}/product-anons-maker')
 async def submit_product_anons_maker(
+    site: str,
     request: Request,
     category_url: str = Form(''),
     key_phrase: str = Form(''),
@@ -70,7 +86,9 @@ async def submit_product_anons_maker(
     max_tokens: int = Form(4096),
     log_id: str = Form(''),
 ) -> dict[str, object]:
-    global _result_id
+    runner = SITE_RUNNERS.get(site)
+    if runner is None:
+        raise HTTPException(404, 'Неизвестный сайт для сценария заполнения анонсов.')
     try:
         normalized_log_id = str(uuid.UUID(log_id))
         category_url = str(category_url).strip()
@@ -88,39 +106,45 @@ async def submit_product_anons_maker(
         raise HTTPException(503, 'Менеджер фоновых задач недоступен.')
     request_id = str(uuid.uuid4())
     started = manager.start(
-        JOB_ID, run_with_log_capture, normalized_log_id, _run_product_anons_job,
-        category_url, key_phrase, search_engine, location_code, provider_model,
+        _job_id(site), run_with_log_capture, normalized_log_id, _run_product_anons_job,
+        runner, category_url, key_phrase, search_engine, location_code, provider_model,
         temperature, max_tokens, request_id,
     )
     if not started:
         raise HTTPException(409, 'Заполнение анонсов уже выполняется или останавливается.')
     with _result_lock:
-        _result_id = request_id
-    return {'started': True, 'result_id': request_id, **manager.get_status(JOB_ID)}
+        _result_ids[site] = request_id
+    return {'started': True, 'result_id': request_id, **manager.get_status(_job_id(site))}
 
 
-@router.post('/almamed/product-anons-maker/stop')
-async def stop_product_anons_maker(request: Request) -> dict[str, object]:
+@router.post('/{site}/product-anons-maker/stop')
+async def stop_product_anons_maker(site: str, request: Request) -> dict[str, object]:
+    if site not in SITE_RUNNERS:
+        raise HTTPException(404, 'Неизвестный сайт для сценария заполнения анонсов.')
     manager = getattr(request.app.state, 'job_manager', None)
     if manager is None:
         raise HTTPException(503, 'Менеджер фоновых задач недоступен.')
-    return {'stop_requested': manager.stop(JOB_ID), **manager.get_status(JOB_ID)}
+    return {'stop_requested': manager.stop(_job_id(site)), **manager.get_status(_job_id(site))}
 
 
-@router.get('/almamed/product-anons-maker/status')
-async def product_anons_maker_status(request: Request) -> dict[str, object]:
+@router.get('/{site}/product-anons-maker/status')
+async def product_anons_maker_status(site: str, request: Request) -> dict[str, object]:
+    if site not in SITE_RUNNERS:
+        raise HTTPException(404, 'Неизвестный сайт для сценария заполнения анонсов.')
     manager = getattr(request.app.state, 'job_manager', None)
     if manager is None:
         raise HTTPException(503, 'Менеджер фоновых задач недоступен.')
     with _result_lock:
-        request_id = _result_id
-    return {**manager.get_status(JOB_ID), 'result_id': request_id}
+        request_id = _result_ids.get(site)
+    return {**manager.get_status(_job_id(site)), 'result_id': request_id}
 
 
-@router.get('/download/almamed/product-anons-maker/{request_id}')
+@router.get('/download/{site}/product-anons-maker/{request_id}')
 async def download_product_anons_maker_result(
-    request_id: str, background_tasks: BackgroundTasks,
+    site: str, request_id: str, background_tasks: BackgroundTasks,
 ) -> FileResponse:
+    if site not in SITE_RUNNERS:
+        raise HTTPException(status_code=404, detail='Файл не найден.')
     try:
         normalized_id = str(uuid.UUID(request_id))
     except (ValueError, AttributeError, TypeError):
