@@ -442,9 +442,11 @@ _PRODUCT_DESCRIPTION_RELEVANCE_AFTER_JOB_ID = "vilmed_product_desc_relevance_aft
 
 @router.post("/api/vilmed/product-description-relevance-after/start")
 async def start_vilmed_product_description_relevance_after(
-    request: Request, log_id: str = ""
+    request: Request,
+    log_id: str = "",
+    worker_count: int = Query(default=5, ge=1, le=5),
 ) -> dict[str, object]:
-    """Запускает повторный анализ релевантности после вставки описаний."""
+    """Запускает повторный анализ релевантности максимум в пяти потоках."""
     engine = getattr(request.app.state, "database_engine", None)
     manager = getattr(request.app.state, "job_manager", None)
     if engine is None:
@@ -457,6 +459,7 @@ async def start_vilmed_product_description_relevance_after(
         log_id,
         run_product_description_relevance_after,
         engine,
+        worker_count,
     ):
         raise HTTPException(status_code=409, detail="Сценарий уже выполняется или останавливается.")
     return {"started": True, **manager.get_status(_PRODUCT_DESCRIPTION_RELEVANCE_AFTER_JOB_ID)}
