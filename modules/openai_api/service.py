@@ -14,7 +14,9 @@ from modules.openai_api.settings import OpenAIConfigurationError, get_settings
 MAX_MESSAGES = 100
 MAX_MESSAGE_LENGTH = 100_000
 MAX_TOTAL_CONTENT_LENGTH = 200_000
+MAX_IMAGE_URL_LENGTH = 10_000_000
 _ALLOWED_ROLES = {'system', 'user', 'assistant', 'tool'}
+_ALLOWED_CONTENT_BLOCKS = {'text', 'image_url'}
 
 
 class OpenAIInputError(ValueError):
@@ -33,14 +35,71 @@ class OpenAITransientAPIError(OpenAIAPIError):
         self.retry_after_seconds = retry_after_seconds
 
 
-def _validate_messages(messages: Sequence[Mapping[str, object]]) -> list[dict[str, str]]:
-    """Ограничивает форму и размер диалога до сетевого вызова и тарификации."""
+def _normalize_vision_blocks(content: object, index: int) -> tuple[list[dict[str, str]], int]:
+    """Проверяет мультимодальное содержимое и возвращает блоки с длиной текста.
+
+    Изображения передаются отдельными ``image_url``-блоками, поэтому их base64
+    не входит в общий лимит текста, а ограничивается собственным пределом.
+    """
+    if not isinstance(content, list) or not content:
+        raise OpenAIInputError(
+            f'Содержимое сообщения {index} должно быть непустой строкой или списком блоков.'
+        )
+
+    normalized_blocks: list[dict[str, str]] = []
+    text_length = 0
+    for block_index, block in enumerate(content, start=1):
+        if not isinstance(block, Mapping):
+            raise OpenAIInputError(f'Блок {block_index} сообщения {index} должен быть объектом.')
+        block_type = block.get('type')
+        if block_type not in _ALLOWED_CONTENT_BLOCKS:
+            raise OpenAIInputError(
+                f'У блока {block_index} сообщения {index} недопустимый тип.'
+            )
+        if block_type == 'text':
+            text = block.get('text')
+            if not isinstance(text, str) or not text.strip():
+                raise OpenAIInputError(
+                    f'Текстовый блок {block_index} сообщения {index} должен быть непустой строкой.'
+                )
+            if len(text) > MAX_MESSAGE_LENGTH:
+                raise OpenAIInputError(
+                    f'Текстовый блок {block_index} сообщения {index} превышает допустимый размер.'
+                )
+            text_length += len(text)
+            normalized_blocks.append({'type': 'text', 'text': text})
+        else:
+            image_url = block.get('image_url')
+            if not isinstance(image_url, Mapping):
+                raise OpenAIInputError(
+                    f'Блок image_url {block_index} сообщения {index} должен содержать url.'
+                )
+            url = image_url.get('url')
+            if not isinstance(url, str) or not url.strip():
+                raise OpenAIInputError(
+                    f'URL изображения в блоке {block_index} сообщения {index} не должен быть пустым.'
+                )
+            if len(url) > MAX_IMAGE_URL_LENGTH:
+                raise OpenAIInputError(
+                    f'Изображение в блоке {block_index} сообщения {index} превышает допустимый размер.'
+                )
+            normalized_blocks.append({'type': 'image_url', 'image_url': {'url': url}})
+    return normalized_blocks, text_length
+
+
+def _validate_messages(messages: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
+    """Ограничивает форму и размер диалога до сетевого вызова и тарификации.
+
+    ``content`` допускает обычный текст или список мультимодальных блоков
+    ``text``/``image_url`` для vision-моделей; текстовый путь сохраняет
+    прежний контракт без изменений.
+    """
     if isinstance(messages, (str, bytes)) or not isinstance(messages, Sequence):
         raise OpenAIInputError('messages должен быть списком сообщений.')
     if not messages or len(messages) > MAX_MESSAGES:
         raise OpenAIInputError(f'Число сообщений должно быть от 1 до {MAX_MESSAGES}.')
 
-    normalized: list[dict[str, str]] = []
+    normalized: list[dict[str, object]] = []
     total_content_length = 0
     for index, message in enumerate(messages, start=1):
         if not isinstance(message, Mapping):
@@ -49,14 +108,21 @@ def _validate_messages(messages: Sequence[Mapping[str, object]]) -> list[dict[st
         content = message.get('content')
         if not isinstance(role, str) or role not in _ALLOWED_ROLES:
             raise OpenAIInputError(f'У сообщения {index} недопустимая роль.')
-        if not isinstance(content, str) or not content.strip():
-            raise OpenAIInputError(f'Содержимое сообщения {index} должно быть непустой строкой.')
-        if len(content) > MAX_MESSAGE_LENGTH:
-            raise OpenAIInputError(f'Сообщение {index} превышает допустимый размер.')
-        total_content_length += len(content)
+        if isinstance(content, list):
+            normalized_content, content_length = _normalize_vision_blocks(content, index)
+        else:
+            if not isinstance(content, str) or not content.strip():
+                raise OpenAIInputError(
+                    f'Содержимое сообщения {index} должно быть непустой строкой или списком блоков.'
+                )
+            if len(content) > MAX_MESSAGE_LENGTH:
+                raise OpenAIInputError(f'Сообщение {index} превышает допустимый размер.')
+            normalized_content = content
+            content_length = len(content)
+        total_content_length += content_length
         if total_content_length > MAX_TOTAL_CONTENT_LENGTH:
             raise OpenAIInputError('Общий размер сообщений превышает допустимый предел.')
-        normalized.append({'role': role, 'content': content})
+        normalized.append({'role': role, 'content': normalized_content})
     return normalized
 
 

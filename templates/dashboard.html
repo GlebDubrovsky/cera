@@ -73,6 +73,13 @@
                             Проверка ссылок
                         </button>
                     </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="canvas-structure-tab" data-bs-toggle="tab"
+                            data-bs-target="#canvas-structure-pane" type="button" role="tab"
+                            aria-controls="canvas-structure-pane" aria-selected="false">
+                            Структура canvas
+                        </button>
+                    </li>
                 </ul>
             </div>
 
@@ -353,6 +360,201 @@
                                     message.textContent = 'Передан запрос на остановку; текущая ссылка завершится первой.';
                                     try {
                                         await fetch('/api/site-tools/url-status/stop', { method: 'POST' });
+                                    } catch (error) {
+                                        showError('Не удалось отправить запрос на остановку.');
+                                    }
+                                });
+                            })();
+                        </script>
+                    </div>
+
+                    <div class="tab-pane fade" id="canvas-structure-pane" role="tabpanel"
+                        aria-labelledby="canvas-structure-tab" tabindex="0">
+                        <h5 class="mb-3">Построение структуры сайта по скриншотам</h5>
+                        <div class="alert alert-primary">
+                            Вставь ссылки по одной на строку. Для каждой страницы будет сделан полный
+                            скриншот, по которому модель определит хлебные крошки; из них построятся
+                            файл canvas и таблица XLSX.
+                        </div>
+                        <form id="canvas-structure-form">
+                            <div class="mb-3">
+                                <label class="form-label" for="canvas-structure-text">Список ссылок</label>
+                                <textarea class="form-control" id="canvas-structure-text" name="urls_text"
+                                    rows="8" placeholder="https://example.com/page"></textarea>
+                            </div>
+                            <div class="d-flex gap-2 align-items-center">
+                                <button class="btn btn-primary" id="canvas-structure-submit" type="submit">
+                                    Запустить
+                                </button>
+                                <button class="btn btn-outline-danger" id="canvas-structure-stop" type="button" disabled>
+                                    Остановить
+                                </button>
+                                <span id="canvas-structure-state" class="badge text-bg-secondary">Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс построения структуры"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="canvas-structure-progress-track">
+                            <div class="progress-bar" id="canvas-structure-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="canvas-structure-message" aria-live="polite"></div>
+                        <div id="canvas-structure-result" class="mt-3" aria-live="polite"></div>
+                        <script>
+                            (() => {
+                                const form = document.getElementById('canvas-structure-form');
+                                const textInput = document.getElementById('canvas-structure-text');
+                                const submit = document.getElementById('canvas-structure-submit');
+                                const stop = document.getElementById('canvas-structure-stop');
+                                const state = document.getElementById('canvas-structure-state');
+                                const progress = document.getElementById('canvas-structure-progress');
+                                const progressTrack = document.getElementById('canvas-structure-progress-track');
+                                const message = document.getElementById('canvas-structure-message');
+                                const result = document.getElementById('canvas-structure-result');
+                                const getLogOutput = () => document.getElementById('live-log-output');
+                                const getLogStatus = () => document.getElementById('live-log-status');
+                                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                                const labels = {
+                                    idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка'
+                                };
+                                let pollTimer = null;
+                                let logStream = null;
+                                let loadedResultId = null;
+
+                                const showError = (text) => {
+                                    const alert = document.createElement('div');
+                                    alert.className = 'alert alert-danger';
+                                    alert.textContent = text;
+                                    result.replaceChildren(alert);
+                                };
+
+                                const createLogId = () => {
+                                    const cryptoApi = window.crypto;
+                                    if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID();
+                                    if (typeof cryptoApi?.getRandomValues !== 'function') {
+                                        throw new Error('Браузер не поддерживает генерацию идентификатора запуска.');
+                                    }
+                                    const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+                                    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+                                    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+                                    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+                                    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+                                };
+
+                                const renderStatus = (data) => {
+                                    const active = activeStatuses.has(data.status);
+                                    const total = Number(data.candidate_count || data.total_count || 0);
+                                    const processed = Number(data.processed_count || 0);
+                                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                                    submit.disabled = active;
+                                    stop.disabled = data.status !== 'running';
+                                    state.textContent = labels[data.status] || data.status;
+                                    state.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                                    progress.style.width = `${percent}%`;
+                                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                                    message.textContent = `${data.message || ''} · ${processed}/${total}; ошибок: ${Number(data.error_count || 0)}`;
+                                };
+
+                                const loadResults = async (resultId) => {
+                                    if (!resultId || loadedResultId === resultId) return;
+                                    loadedResultId = resultId;
+                                    const box = document.createElement('div');
+                                    box.className = 'alert alert-success d-flex gap-2 align-items-center';
+                                    const label = document.createElement('span');
+                                    label.textContent = 'Структура построена.';
+                                    const canvasLink = document.createElement('a');
+                                    canvasLink.href = `/download/canvas-structure/${encodeURIComponent(resultId)}/canvas`;
+                                    canvasLink.className = 'btn btn-success btn-sm';
+                                    canvasLink.setAttribute('download', '');
+                                    canvasLink.textContent = 'Скачать canvas';
+                                    const xlsxLink = document.createElement('a');
+                                    xlsxLink.href = `/download/canvas-structure/${encodeURIComponent(resultId)}/xlsx`;
+                                    xlsxLink.className = 'btn btn-success btn-sm';
+                                    xlsxLink.setAttribute('download', '');
+                                    xlsxLink.textContent = 'Скачать XLSX';
+                                    box.append(label, canvasLink, xlsxLink);
+                                    result.replaceChildren(box);
+                                };
+
+                                const refreshStatus = async () => {
+                                    const response = await fetch('/api/canvas-structure/status');
+                                    if (!response.ok) throw new Error('Не удалось получить состояние задачи.');
+                                    const data = await response.json();
+                                    renderStatus(data);
+                                    if (!activeStatuses.has(data.status)) {
+                                        clearInterval(pollTimer);
+                                        pollTimer = null;
+                                        if (data.status === 'completed' || data.status === 'stopped') {
+                                            try { await loadResults(data.result_id); }
+                                            catch (error) { showError(error.message); }
+                                        } else if (data.status === 'failed') {
+                                            showError(data.message || 'Построение структуры завершилось с ошибкой.');
+                                        }
+                                    }
+                                };
+
+                                form.addEventListener('submit', async (event) => {
+                                    event.preventDefault();
+                                    if (!textInput.value.trim()) {
+                                        showError('Вставь хотя бы одну ссылку.');
+                                        return;
+                                    }
+                                    const logOutput = getLogOutput();
+                                    const logStatus = getLogStatus();
+                                    if (!logOutput || !logStatus) {
+                                        showError('Не найдена панель вывода журнала.');
+                                        return;
+                                    }
+                                    submit.disabled = true;
+                                    stop.disabled = true;
+                                    result.replaceChildren();
+                                    progress.style.width = '0%';
+                                    progressTrack.setAttribute('aria-valuenow', '0');
+                                    state.textContent = labels.queued;
+                                    state.className = 'badge text-bg-primary';
+                                    message.textContent = 'Запуск построения структуры…';
+                                    logOutput.textContent = '';
+
+                                    try {
+                                        const logId = createLogId();
+                                        if (logStream) logStream.close();
+                                        logStatus.textContent = 'подключение…';
+                                        logStream = new EventSource(`/logs/${logId}`);
+                                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                                        logStream.onmessage = (event) => window.appendLiveLogChunk(logOutput, JSON.parse(event.data));
+                                        logStream.addEventListener('done', () => {
+                                            logStatus.textContent = 'завершено';
+                                            logStream.close();
+                                            logStream = null;
+                                        });
+                                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                                        const payload = new FormData();
+                                        payload.set('urls_text', textInput.value);
+                                        payload.set('log_id', logId);
+                                        const response = await fetch('/api/canvas-structure/start', { method: 'POST', body: payload });
+                                        const data = await response.json();
+                                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить построение структуры.');
+                                        loadedResultId = null;
+                                        renderStatus(data);
+                                        if (pollTimer) clearInterval(pollTimer);
+                                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                                        await refreshStatus().catch((error) => showError(error.message));
+                                    } catch (error) {
+                                        if (logStream) { logStream.close(); logStream = null; }
+                                        logStatus.textContent = 'ошибка';
+                                        submit.disabled = false;
+                                        stop.disabled = true;
+                                        state.textContent = labels.failed;
+                                        state.className = 'badge text-bg-danger';
+                                        showError(error.message || 'Не удалось построить структуру canvas.');
+                                    }
+                                });
+
+                                stop.addEventListener('click', async () => {
+                                    stop.disabled = true;
+                                    message.textContent = 'Передан запрос на остановку; текущая страница завершится первой.';
+                                    try {
+                                        await fetch('/api/canvas-structure/stop', { method: 'POST' });
                                     } catch (error) {
                                         showError('Не удалось отправить запрос на остановку.');
                                     }
@@ -4012,11 +4214,21 @@
                 </div>
                 <div class="tab-pane fade" id="vilmed-relevance-after-pane" role="tabpanel" aria-labelledby="vilmed-relevance-after-tab">
                     <div class="alert alert-primary mb-3" role="note">
-                        <strong>Что делает:</strong> повторно анализирует уже вставленный товар и вычисляет разницу метрик релевантности до и после вставки.<br>
+                        <strong>Что делает:</strong> повторно анализирует уже вставленный товар и вычисляет разницу метрик релевантности до и после вставки. Можно выбрать от 1 до 5 параллельных анализов; при остановке завершается текущая партия уже запущенных товаров.<br>
                         <strong>Условие:</strong> <code>desc_status</code> равен <code>inserted</code>, заполнен <code>score_before</code>, пуст <code>score_after</code>, есть URL-конкуренты в <code>comp_yandex</code> или <code>comp_google</code>, а также заданы <code>url</code> и <code>keyword</code>.<br>
                         <strong>Изменяет:</strong> записывает <code>score_after</code>, <code>reach_after</code>, <code>density_after</code> и <code>score_delta</code>; исходные метрики и статус не меняет.
                     </div>
-                    <div class="d-flex flex-wrap gap-2 mb-3">
+                    <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+                        <div>
+                            <label class="form-label mb-1" for="vilmed-relevance-after-workers">Потоки (1–5)</label>
+                            <select class="form-select" id="vilmed-relevance-after-workers" aria-label="Количество потоков повторного анализа релевантности">
+                                <option value="1">1</option>
+                                <option value="2">2</option>
+                                <option value="3">3</option>
+                                <option value="4">4</option>
+                                <option value="5" selected>5</option>
+                            </select>
+                        </div>
                         <button class="btn btn-primary" id="vilmed-relevance-after-start" type="button">Запустить</button>
                         <button class="btn btn-outline-danger" id="vilmed-relevance-after-stop" type="button" disabled>Остановить</button>
                         <span class="badge text-bg-secondary align-self-center" id="vilmed-relevance-after-status">Ожидает запуска</span>
@@ -4577,6 +4789,7 @@
         (() => {
             const startButton = document.getElementById('vilmed-relevance-after-start');
             const stopButton = document.getElementById('vilmed-relevance-after-stop');
+            const workerSelect = document.getElementById('vilmed-relevance-after-workers');
             const statusBadge = document.getElementById('vilmed-relevance-after-status');
             const counts = document.getElementById('vilmed-relevance-after-counts');
             const progress = document.getElementById('vilmed-relevance-after-progress');
@@ -4639,7 +4852,11 @@
                     activeLogStream = null;
                 });
                 try {
-                    renderStatus(await request(`start?log_id=${encodeURIComponent(logId)}`, 'POST'));
+                    const workerCount = workerSelect.value;
+                    renderStatus(await request(
+                        `start?log_id=${encodeURIComponent(logId)}&worker_count=${encodeURIComponent(workerCount)}`,
+                        'POST'
+                    ));
                     await refreshStatus();
                 } catch (error) {
                     if (activeLogStream) activeLogStream.close();
