@@ -124,7 +124,7 @@
 ### `scenarios/canvas_structure/`
 
 - `canvas_structure.py:run_canvas_structure(urls, ...)` — универсальный публичный сценарий построения структуры сайта, не привязанный к конкретному сайту. Для каждой ссылки делает полный скриншот через `modules.site_tools.screenshot`, кодирует его в base64 и вместе с `shared/prompts/prompt_get_breadcrumbs.md` отправляет в vision-модель; ответ валидируется как HTML-список `<ul class="breadcrumbs">…</ul>` с обрезкой лишнего до и после конструкции. Из крошек строятся строки таблицы `Address / H1 / Breadcrumbs` (отсортированные по крошкам) и Obsidian Canvas JSON. Одна неудачная страница не прерывает пакет; остановка проверяется между страницами.
-- `api/routers/canvas_structure.py` — HTTP-адаптер с start/stop/status и двумя endpoint скачивания (`/download/canvas-structure/{request_id}/canvas` и `/xlsx`); задача выполняется через общий `JobManager`, прогресс идёт в SSE.
+- `api/routers/canvas_structure.py` — HTTP-адаптер с start/stop/status и тремя endpoint скачивания (`/download/canvas-structure/{request_id}/canvas`, `/xlsx` и `/txt`); задача выполняется через общий `JobManager`, прогресс идёт в SSE.
 - `templates/dashboard.html` — вкладка «Структура canvas» в карточке «Основные инструменты работы с сайтами» с textarea ссылок, кнопками запуска/остановки и прогрессом.
 
 ### `scenarios/category_text_maker/`

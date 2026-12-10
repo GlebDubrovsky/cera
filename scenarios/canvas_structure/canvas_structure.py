@@ -50,20 +50,22 @@ class CanvasStructureStopped(RuntimeError):
 
 @dataclass(frozen=True)
 class PageBreadcrumbs:
-    """Хлебные крошки одной страницы и извлечённый из них H1."""
+    """Хлебные крошки одной страницы, H1 и валидированный ответ модели."""
 
     address: str
     breadcrumbs: tuple[str, ...]
     h1: str
+    raw_answer: str = ''
 
 
 @dataclass(frozen=True)
 class CanvasStructureResult:
-    """Готовые данные для сохранения canvas-файла и XLSX-таблицы."""
+    """Готовые данные для сохранения canvas-файла, XLSX-таблицы и TXT-отчёта."""
 
     pages: tuple[PageBreadcrumbs, ...]
     canvas: dict[str, Any]
     rows: list[list[str]]
+    text: str
 
 
 def _check_stop(stop_event: threading.Event | None, stage: str) -> None:
@@ -199,6 +201,20 @@ def _build_outputs(pages: tuple[PageBreadcrumbs, ...]) -> tuple[list[list[str]],
     return rows, _build_canvas(data)
 
 
+def _build_text(pages: tuple[PageBreadcrumbs, ...]) -> str:
+    """Формирует текстовый отчёт с результатами ответов модели по каждой странице."""
+    lines: list[str] = []
+    for index, page in enumerate(pages, start=1):
+        lines.append(f'=== Страница {index} ===')
+        lines.append(f'URL: {page.address}')
+        lines.append(f'H1: {page.h1}')
+        lines.append('Хлебные крошки: ' + ' > '.join(page.breadcrumbs))
+        lines.append('Ответ модели:')
+        lines.append(page.raw_answer)
+        lines.append('')
+    return '\n'.join(lines).strip() + '\n'
+
+
 def run_canvas_structure(
     urls: list[str],
     *,
@@ -246,6 +262,7 @@ def run_canvas_structure(
             breadcrumbs = _parse_breadcrumbs(fragment)
             pages.append(PageBreadcrumbs(
                 address=url, breadcrumbs=breadcrumbs, h1=breadcrumbs[-1],
+                raw_answer=fragment,
             ))
             print(
                 f'[CANVAS_STRUCTURE][PAGE][SUCCESS] Страница {index}/{total_count}; '
@@ -279,6 +296,7 @@ def run_canvas_structure(
         raise RuntimeError('Ни одна ссылка не обработана успешно.')
 
     rows, canvas = _build_outputs(tuple(pages))
+    text = _build_text(tuple(pages))
     print(
         f'[CANVAS_STRUCTURE][FINISH][SUCCESS] Построено страниц: {len(pages)}; '
         f'узлов canvas: {len(canvas["nodes"])}.',
@@ -289,7 +307,7 @@ def run_canvas_structure(
         processed_count=total_count, error_count=error_count,
         message='Структура canvas построена.',
     )
-    return CanvasStructureResult(pages=tuple(pages), canvas=canvas, rows=rows)
+    return CanvasStructureResult(pages=tuple(pages), canvas=canvas, rows=rows, text=text)
 
 
 __all__ = [

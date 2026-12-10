@@ -471,7 +471,12 @@
                                     xlsxLink.className = 'btn btn-success btn-sm';
                                     xlsxLink.setAttribute('download', '');
                                     xlsxLink.textContent = 'Скачать XLSX';
-                                    box.append(label, canvasLink, xlsxLink);
+                                    const txtLink = document.createElement('a');
+                                    txtLink.href = `/download/canvas-structure/${encodeURIComponent(resultId)}/txt`;
+                                    txtLink.className = 'btn btn-success btn-sm';
+                                    txtLink.setAttribute('download', '');
+                                    txtLink.textContent = 'Скачать TXT';
+                                    box.append(label, canvasLink, xlsxLink, txtLink);
                                     result.replaceChildren(box);
                                 };
 

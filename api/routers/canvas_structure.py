@@ -59,8 +59,9 @@ def _run_canvas_structure_job(
         )
         workbook = pd.DataFrame(result.rows[1:], columns=result.rows[0])
         workbook.to_excel(Path(temp_dir, 'site_structure.xlsx'), index=False)
+        Path(temp_dir, 'site_structure.txt').write_text(result.text, encoding='utf-8')
         print(
-            f'[CANVAS_STRUCTURE][EXPORT][SUCCESS] Сохранены canvas и XLSX: '
+            f'[CANVAS_STRUCTURE][EXPORT][SUCCESS] Сохранены canvas, XLSX и TXT: '
             f'{len(result.pages)} страниц.',
             flush=True,
         )
@@ -151,3 +152,13 @@ async def download_canvas_structure_xlsx(request_id: str) -> FileResponse:
         filename='site_structure.xlsx',
         media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     )
+
+
+@router.get('/download/canvas-structure/{request_id}/txt')
+async def download_canvas_structure_txt(request_id: str) -> FileResponse:
+    normalized_id = _normalize_request_id(request_id)
+    temp_dir = manage_temp_dir(normalized_id, 'get', WORK_TYPE)
+    result_path = Path(temp_dir or '') / 'site_structure.txt'
+    if not temp_dir or not result_path.is_file():
+        raise HTTPException(404, 'Файл не найден или срок его хранения истёк.')
+    return FileResponse(result_path, filename='site_structure.txt', media_type='text/plain; charset=utf-8')
