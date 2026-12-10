@@ -59,9 +59,8 @@ class AutoNewsScenarioTests(unittest.TestCase):
     def test_continues_after_page_failure_and_generates_for_remaining_url(self) -> None:
         page = PageContent(title='Новости GEELY', content='Описание новости')
         with patch('scenarios.auto_news_meta_tags.fetch_page_content', side_effect=[PageFetchError('blocked'), page]), \
-                patch('scenarios.auto_news_meta_tags.chat_completion', return_value={
-                    'choices': [{'message': {'content': 'Description\n1. Текст\nKeywords\n1. слова'}}],
-                }) as completion, redirect_stdout(StringIO()):
+                patch('scenarios.auto_news_meta_tags.chat_completion_with_retries',
+                      return_value='Description\n1. Текст\nKeywords\n1. слова') as completion, redirect_stdout(StringIO()):
             results = run_auto_news_meta_tags(['https://first.example/news', 'https://second.example/news'])
         self.assertEqual(len(results), 2)
         self.assertTrue(results[0].error)
@@ -78,7 +77,8 @@ class AutoNewsScenarioTests(unittest.TestCase):
     def test_stops_when_global_openai_configuration_is_missing(self) -> None:
         page = PageContent(title='News', content='Body')
         with patch('scenarios.auto_news_meta_tags.fetch_page_content', return_value=page), \
-                patch('scenarios.auto_news_meta_tags.chat_completion', side_effect=OpenAIConfigurationError('missing')), \
+                patch('scenarios.auto_news_meta_tags.chat_completion_with_retries',
+                      side_effect=OpenAIConfigurationError('missing')), \
                 redirect_stdout(StringIO()):
             with self.assertRaises(OpenAIConfigurationError):
                 run_auto_news_meta_tags(['https://example.com/news'])

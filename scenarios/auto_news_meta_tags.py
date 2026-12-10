@@ -9,7 +9,7 @@ from modules.openai_api import (
     OpenAIAPIError,
     OpenAIConfigurationError,
     OpenAIInputError,
-    chat_completion,
+    chat_completion_with_retries,
 )
 from shared.page_content import PageFetchError, PageInputError, fetch_page_content
 from shared.prompt_templates import PromptTemplateError, load_prompt_template, render_prompt_template
@@ -65,11 +65,9 @@ def run_auto_news_meta_tags(urls: Sequence[str]) -> list[AutoNewsMetaTagsResult]
             page = fetch_page_content(url)
             title = page.title
             prompt = render_prompt_template(template, {'title': page.title, 'content': page.content})
-            response = chat_completion([{'role': 'user', 'content': prompt}])
-            choices = response.get('choices')
-            answer = choices[0].get('message', {}).get('content') if choices else None
-            if not isinstance(answer, str) or not answer.strip():
-                raise OpenAIAPIError('Модель вернула пустой ответ.')
+            # Повторяем запрос при временных сбоях или пустом ответе (до 3 попыток),
+            # чтобы единичная сетевая ошибка не роняла обработку страницы.
+            answer = chat_completion_with_retries([{'role': 'user', 'content': prompt}])
             results.append(AutoNewsMetaTagsResult(url=url, title=title, answer=answer.strip(), error=''))
             print(f'[AUTO_NEWS][PAGE][SUCCESS] Страница {index}/{len(normalized_urls)} обработана.', flush=True)
         except OpenAIConfigurationError:
@@ -78,7 +76,7 @@ def run_auto_news_meta_tags(urls: Sequence[str]) -> list[AutoNewsMetaTagsResult]
         except (PageFetchError, PageInputError) as error:
             print(f'[AUTO_NEWS][COLLECT][FAILURE] Страница {index}/{len(normalized_urls)}: {type(error).__name__}.', flush=True)
             results.append(AutoNewsMetaTagsResult(url=url, title=title, answer='', error='Не удалось собрать данные со страницы.'))
-        except (OpenAIAPIError, OpenAIInputError, PromptTemplateError) as error:
+        except (OpenAIAPIError, OpenAIInputError, PromptTemplateError, ValueError) as error:
             print(f'[AUTO_NEWS][GENERATE][FAILURE] Страница {index}/{len(normalized_urls)}: {type(error).__name__}.', flush=True)
             results.append(AutoNewsMetaTagsResult(url=url, title=title, answer='', error='Не удалось сформировать метатеги.'))
         except Exception as error:
