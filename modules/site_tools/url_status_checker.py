@@ -38,6 +38,7 @@ class URLStatusChecker:
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
         attempts: int = DEFAULT_ATTEMPTS,
         pause_seconds: float = DEFAULT_PAUSE_SECONDS,
+        backoff_multiplier: float = 1.0,
         headers: dict[str, str] | None = None,
     ) -> None:
         if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or timeout_seconds <= 0:
@@ -46,9 +47,12 @@ class URLStatusChecker:
             raise ValueError("Количество попыток должно быть целым числом не меньше 1.")
         if isinstance(pause_seconds, bool) or not isinstance(pause_seconds, (int, float)) or pause_seconds < 0:
             raise ValueError("Пауза должна быть числом не меньше 0.")
+        if isinstance(backoff_multiplier, bool) or not isinstance(backoff_multiplier, (int, float)) or backoff_multiplier < 1:
+            raise ValueError("Множитель растущего интервала должен быть числом не меньше 1.")
         self.timeout_seconds = float(timeout_seconds)
         self.attempts = attempts
         self.pause_seconds = float(pause_seconds)
+        self.backoff_multiplier = float(backoff_multiplier)
         self.headers = dict(HEADERS if headers is None else headers)
 
     def check_url(self, url: str) -> Response:
@@ -73,7 +77,8 @@ class URLStatusChecker:
                 last_error = error
 
             if attempt < self.attempts - 1 and self.pause_seconds:
-                time.sleep(self.pause_seconds)
+                # Интервал растёт с каждой попыткой: pause * multiplier^attempt.
+                time.sleep(self.pause_seconds * (self.backoff_multiplier ** attempt))
 
         error_type = type(last_error).__name__ if last_error else "RequestException"
         raise URLStatusCheckError(
@@ -197,6 +202,65 @@ def check_urls(
         attempts=attempts,
         pause_seconds=pause_seconds,
     ).check_urls(urls, stop_event=stop_event, progress_callback=progress_callback)
+
+
+def is_url_working(
+    url: str,
+    *,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    attempts: int = DEFAULT_ATTEMPTS,
+    pause_seconds: float = DEFAULT_PAUSE_SECONDS,
+    backoff_multiplier: float = 1.0,
+) -> bool:
+    """Возвращает True только для URL с HTTP-статусом 200.
+
+    Число попыток и растущий интервал задаются параметрами; сетевые сбои и
+    непубличные адреса трактуются как недоступность без исключения.
+    """
+    checker = URLStatusChecker(
+        timeout_seconds=timeout_seconds,
+        attempts=attempts,
+        pause_seconds=pause_seconds,
+        backoff_multiplier=backoff_multiplier,
+    )
+    try:
+        response = checker.check_url(url)
+        try:
+            return response.status_code == 200
+        finally:
+            response.close()
+    except (URLStatusCheckError, PageInputError, PageFetchError, ValueError):
+        return False
+
+
+def get_url_status(
+    url: str,
+    *,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    attempts: int = DEFAULT_ATTEMPTS,
+    pause_seconds: float = DEFAULT_PAUSE_SECONDS,
+    backoff_multiplier: float = 1.0,
+) -> int:
+    """Возвращает фактический HTTP-код ответа или 0 при недоступности.
+
+    Сетевые сбои, исчерпание попыток и непубличные адреса трактуются как
+    недоступность и возвращаются как 0, чтобы вызывающий код мог сохранить
+    статус ссылки, а не обрабатывать исключение.
+    """
+    checker = URLStatusChecker(
+        timeout_seconds=timeout_seconds,
+        attempts=attempts,
+        pause_seconds=pause_seconds,
+        backoff_multiplier=backoff_multiplier,
+    )
+    try:
+        response = checker.check_url(url)
+        try:
+            return int(response.status_code)
+        finally:
+            response.close()
+    except (URLStatusCheckError, PageInputError, PageFetchError, ValueError):
+        return 0
 
 
 def write_results_xlsx(path: str | Path, results: Iterable[Mapping[str, object]]) -> Path:

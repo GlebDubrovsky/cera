@@ -1474,6 +1474,16 @@
                             data-bs-target="#lorshop-category-text-pane" type="button" role="tab"
                             aria-controls="lorshop-category-text-pane" aria-selected="false">Основной текст</button>
                     </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="lorshop-link-manager-tab" data-bs-toggle="tab"
+                            data-bs-target="#lorshop-link-manager-pane" type="button" role="tab"
+                            aria-controls="lorshop-link-manager-pane" aria-selected="false">Менеджер ссылок</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="lorshop-link-checker-tab" data-bs-toggle="tab"
+                            data-bs-target="#lorshop-link-checker-pane" type="button" role="tab"
+                            aria-controls="lorshop-link-checker-pane" aria-selected="false">Проверка ссылок</button>
+                    </li>
                 </ul>
                 <div class="tab-content">
                     <div class="tab-pane fade show active" id="lorshop-product-anons-pane" role="tabpanel"
@@ -1612,9 +1622,1405 @@
                         <div class="small text-muted mt-2" id="lorshop-ct-message" aria-live="polite"></div>
                         <div id="lorshop-ct-result" class="mt-3" aria-live="polite"></div>
                     </div>
+                    <div class="tab-pane fade" id="lorshop-link-manager-pane" role="tabpanel"
+                        aria-labelledby="lorshop-link-manager-tab" tabindex="0">
+                        <form id="lorshop-link-manager-form" enctype="multipart/form-data">
+                            <div class="mb-3">
+                                <label class="form-label" for="lorshop-link-manager-textarea">Список ссылок</label>
+                                <textarea class="form-control" id="lorshop-link-manager-textarea" name="urls_text"
+                                    rows="8" placeholder="Вставьте список ссылок (каждая с новой строки)"></textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="lorshop-link-manager-file">Или список ссылок из таблицы XLSX</label>
+                                <input class="form-control" id="lorshop-link-manager-file" name="file" type="file"
+                                    accept=".xlsx">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="lorshop-link-manager-workers">Потоки (параллельная проверка)</label>
+                                <select class="form-select" id="lorshop-link-manager-workers" name="worker_count">
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                    <option value="5" selected>5</option>
+                                    <option value="6">6</option>
+                                    <option value="7">7</option>
+                                    <option value="8">8</option>
+                                    <option value="9">9</option>
+                                    <option value="10">10</option>
+                                </select>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button class="btn btn-primary" id="lorshop-link-manager-add" type="button">Добавление</button>
+                                <button class="btn btn-outline-primary" id="lorshop-link-manager-remove" type="button">Удаление</button>
+                                <button class="btn btn-outline-danger" id="lorshop-link-manager-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="lorshop-link-manager-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс обработки ссылок"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="lorshop-link-manager-progress-track" hidden>
+                            <div class="progress-bar" id="lorshop-link-manager-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="lorshop-link-manager-message" aria-live="polite"></div>
+                        <div id="lorshop-link-manager-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="lorshop-link-checker-pane" role="tabpanel"
+                        aria-labelledby="lorshop-link-checker-tab" tabindex="0">
+                        <form id="lorshop-link-checker-form">
+                            <p class="text-muted">Проверяет ссылки в базе на работоспособность и обновляет их статус (status_url).</p>
+                            <div class="mb-3">
+                                <label class="form-label" for="lorshop-link-checker-scope">Какие ссылки проверять</label>
+                                <select class="form-select" id="lorshop-link-checker-scope" name="scope">
+                                    <option value="all" selected>Категории и товары</option>
+                                    <option value="categories">Только категории</option>
+                                    <option value="products">Только товары</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="lorshop-link-checker-workers">Потоки (параллельная проверка)</label>
+                                <select class="form-select" id="lorshop-link-checker-workers" name="worker_count">
+                                    <option value="5" selected>5</option>
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                    <option value="6">6</option>
+                                    <option value="7">7</option>
+                                    <option value="8">8</option>
+                                    <option value="9">9</option>
+                                    <option value="10">10</option>
+                                </select>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button class="btn btn-primary" id="lorshop-link-checker-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="lorshop-link-checker-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="lorshop-link-checker-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс проверки ссылок"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="lorshop-link-checker-progress-track" hidden>
+                            <div class="progress-bar" id="lorshop-link-checker-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="lorshop-link-checker-message" aria-live="polite"></div>
+                        <div id="lorshop-link-checker-result" class="mt-3" aria-live="polite"></div>
+                    </div>
                 </div>
             </div>
         </section>
+        <section class="card shadow-sm mt-4" aria-labelledby="lorshop-descriptions-title">
+            <div class="card-header">
+                <h5 class="mb-0" id="lorshop-descriptions-title">Заполнение описаний LORSHOP</h5>
+            </div>
+            <div class="card-body">
+                <ul class="nav nav-tabs mb-3" id="lorshop-descriptions-tabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="lorshop-product-page-parser-tab" data-bs-toggle="tab"
+                            data-bs-target="#lorshop-product-page-parser-pane" type="button" role="tab"
+                            aria-controls="lorshop-product-page-parser-pane" aria-selected="true">Получение данных со страницы</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="lorshop-product-keywords-tab" data-bs-toggle="tab"
+                            data-bs-target="#lorshop-product-keywords-pane" type="button" role="tab"
+                            aria-controls="lorshop-product-keywords-pane" aria-selected="false">Ключевая фраза</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="lorshop-product-serp-tab" data-bs-toggle="tab"
+                            data-bs-target="#lorshop-product-serp-pane" type="button" role="tab"
+                            aria-controls="lorshop-product-serp-pane" aria-selected="false">Поиск serp</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="lorshop-product-relevance-tab" data-bs-toggle="tab"
+                            data-bs-target="#lorshop-product-relevance-pane" type="button" role="tab"
+                            aria-controls="lorshop-product-relevance-pane" aria-selected="false">Стартовая релевантность</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="lorshop-product-words-selection-tab" data-bs-toggle="tab"
+                            data-bs-target="#lorshop-product-words-selection-pane" type="button" role="tab"
+                            aria-controls="lorshop-product-words-selection-pane" aria-selected="false">Отбор важных слов</button>
+                    </li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="lorshop-product-page-parser-pane" role="tabpanel"
+                        aria-labelledby="lorshop-product-page-parser-tab" tabindex="0">
+                        <form id="lorshop-product-page-parser-form">
+                            <p class="text-muted">Загружает страницы товаров из базы и сохраняет название, артикул, цену, описание, характеристики, комплектацию и рекомендуемые товары.</p>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button class="btn btn-primary" id="lorshop-product-page-parser-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="lorshop-product-page-parser-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="lorshop-product-page-parser-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс получения данных со страниц"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="lorshop-product-page-parser-progress-track" hidden>
+                            <div class="progress-bar" id="lorshop-product-page-parser-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="lorshop-product-page-parser-message" aria-live="polite"></div>
+                        <div id="lorshop-product-page-parser-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="lorshop-product-keywords-pane" role="tabpanel"
+                        aria-labelledby="lorshop-product-keywords-tab" tabindex="0">
+                        <form id="lorshop-product-keywords-form">
+                            <p class="text-muted">Генерирует ключевые фразы для рабочих товаров без keyword (пачками по 15) и записывает их в базу.</p>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="lorshop-product-keywords-workers">Потоки (1–5)</label>
+                                    <select class="form-select" id="lorshop-product-keywords-workers" aria-label="Количество потоков генерации ключевых фраз">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-primary" id="lorshop-product-keywords-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="lorshop-product-keywords-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="lorshop-product-keywords-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс генерации ключевых фраз"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="lorshop-product-keywords-progress-track" hidden>
+                            <div class="progress-bar" id="lorshop-product-keywords-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="lorshop-product-keywords-message" aria-live="polite"></div>
+                        <div id="lorshop-product-keywords-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="lorshop-product-serp-pane" role="tabpanel"
+                        aria-labelledby="lorshop-product-serp-tab" tabindex="0">
+                        <form id="lorshop-product-serp-form">
+                            <p class="text-muted">Собирает URL конкурентов из Yandex (до 5 попыток) и Google (резерв) для товаров без описания с заполненной ключевой фразой.</p>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="lorshop-product-serp-workers">Потоки (1–10)</label>
+                                    <select class="form-select" id="lorshop-product-serp-workers" aria-label="Количество потоков сбора SERP">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                        <option value="6">6</option>
+                                        <option value="7">7</option>
+                                        <option value="8">8</option>
+                                        <option value="9">9</option>
+                                        <option value="10">10</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-primary" id="lorshop-product-serp-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="lorshop-product-serp-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="lorshop-product-serp-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс сбора SERP"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="lorshop-product-serp-progress-track" hidden>
+                            <div class="progress-bar" id="lorshop-product-serp-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="lorshop-product-serp-message" aria-live="polite"></div>
+                        <div id="lorshop-product-serp-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="lorshop-product-relevance-pane" role="tabpanel"
+                        aria-labelledby="lorshop-product-relevance-tab" tabindex="0">
+                        <form id="lorshop-product-relevance-form">
+                            <p class="text-muted">Анализирует целевую страницу и конкурентов из SERP, рассчитывает метрики и важные слова.</p>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="lorshop-product-relevance-workers">Потоки (1–5)</label>
+                                    <select class="form-select" id="lorshop-product-relevance-workers" aria-label="Количество потоков анализа релевантности">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-primary" id="lorshop-product-relevance-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="lorshop-product-relevance-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="lorshop-product-relevance-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс анализа релевантности"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="lorshop-product-relevance-progress-track" hidden>
+                            <div class="progress-bar" id="lorshop-product-relevance-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="lorshop-product-relevance-message" aria-live="polite"></div>
+                        <div id="lorshop-product-relevance-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="lorshop-product-words-selection-pane" role="tabpanel"
+                        aria-labelledby="lorshop-product-words-selection-tab" tabindex="0">
+                        <form id="lorshop-product-words-selection-form">
+                            <p class="text-muted">Просит нейросеть выбрать подходящие слова из important_words и сохраняет их для описания.</p>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="lorshop-product-words-selection-workers">Потоки (1–5)</label>
+                                    <select class="form-select" id="lorshop-product-words-selection-workers" aria-label="Количество потоков отбора важных слов">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-primary" id="lorshop-product-words-selection-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="lorshop-product-words-selection-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="lorshop-product-words-selection-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс отбора важных слов"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="lorshop-product-words-selection-progress-track" hidden>
+                            <div class="progress-bar" id="lorshop-product-words-selection-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="lorshop-product-words-selection-message" aria-live="polite"></div>
+                        <div id="lorshop-product-words-selection-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <script>
+            (() => {
+                const form = document.getElementById('lorshop-link-manager-form');
+                const textarea = document.getElementById('lorshop-link-manager-textarea');
+                const fileInput = document.getElementById('lorshop-link-manager-file');
+                const workers = document.getElementById('lorshop-link-manager-workers');
+                const addButton = document.getElementById('lorshop-link-manager-add');
+                const removeButton = document.getElementById('lorshop-link-manager-remove');
+                const stop = document.getElementById('lorshop-link-manager-stop');
+                const status = document.getElementById('lorshop-link-manager-status');
+                const progress = document.getElementById('lorshop-link-manager-progress');
+                const progressTrack = document.getElementById('lorshop-link-manager-progress-track');
+                const message = document.getElementById('lorshop-link-manager-message');
+                const result = document.getElementById('lorshop-link-manager-result');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let currentStatus = 'idle';
+
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    addButton.disabled = active;
+                    removeButton.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const buildSummary = (summary) => {
+                    if (!summary) return null;
+                    const lines = [];
+                    if (summary.action === 'add') {
+                        lines.push(`Добавлено категорий: ${summary.categories_added}`);
+                        lines.push(`Добавлено товаров: ${summary.products_added}`);
+                        lines.push(`Уже были в базе: ${summary.categories_skipped + summary.products_skipped}`);
+                        lines.push(`Недоступных ссылок: ${summary.broken}`);
+                    } else {
+                        lines.push(`Удалено категорий: ${summary.categories_removed}`);
+                        lines.push(`Удалено товаров: ${summary.products_removed}`);
+                        lines.push(`Не найдено в базе: ${summary.categories_not_found + summary.products_not_found}`);
+                    }
+                    lines.push(`Неклассифицировано: ${summary.unclassified}`);
+                    lines.push(`Всего: ${summary.total}`);
+                    return lines.join(' · ');
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/lorshop/link-manager/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed') {
+                        const summary = buildSummary(data.summary);
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success';
+                        alert.setAttribute('role', 'alert');
+                        alert.textContent = summary ? `Готово. ${summary}` : 'Обработка ссылок завершена.';
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить обработку ссылок. Проверь журнал этапов.');
+                    }
+                };
+                const run = async (action) => {
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    const hasText = textarea.value.trim().length > 0;
+                    const hasFile = fileInput.files && fileInput.files.length > 0;
+                    if (hasText === hasFile) {
+                        showError('Укажи список ссылок в поле или загрузи XLSX-файл — не оба источника сразу.');
+                        return;
+                    }
+                    addButton.disabled = true;
+                    removeButton.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = action === 'add' ? 'Запуск добавления…' : 'Запуск удаления…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('action', action);
+                        payload.set('log_id', logId);
+                        payload.set('worker_count', workers.value);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/lorshop/link-manager', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить обработку ссылок.');
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        addButton.disabled = false;
+                        removeButton.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить обработку ссылок.');
+                    }
+                };
+                addButton.addEventListener('click', () => run('add'));
+                removeButton.addEventListener('click', () => run('remove'));
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущая ссылка завершится перед ней.';
+                    try {
+                        const response = await fetch('/lorshop/link-manager/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
+        <script>
+            (() => {
+                const form = document.getElementById('lorshop-link-checker-form');
+                const start = document.getElementById('lorshop-link-checker-start');
+                const stop = document.getElementById('lorshop-link-checker-stop');
+                const status = document.getElementById('lorshop-link-checker-status');
+                const progress = document.getElementById('lorshop-link-checker-progress');
+                const progressTrack = document.getElementById('lorshop-link-checker-progress-track');
+                const message = document.getElementById('lorshop-link-checker-message');
+                const result = document.getElementById('lorshop-link-checker-result');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let currentStatus = 'idle';
+
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    start.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const buildSummary = (summary) => {
+                    if (!summary) return null;
+                    return `Проверено: ${summary.total}; рабочих: ${summary.working}; битых: ${summary.broken}` +
+                        ` · Нерабочих категорий: ${summary.categories_broken}; товаров: ${summary.products_broken}`;
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/lorshop/link-checker/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed') {
+                        const summary = buildSummary(data.summary);
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success';
+                        alert.setAttribute('role', 'alert');
+                        alert.textContent = summary ? `Готово. ${summary}` : 'Проверка ссылок завершена.';
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить проверку ссылок. Проверь журнал этапов.');
+                    }
+                };
+                const run = async () => {
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    start.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = 'Запуск проверки…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('log_id', logId);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/lorshop/link-checker', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить проверку ссылок.');
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        start.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить проверку ссылок.');
+                    }
+                };
+                start.addEventListener('click', run);
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущая ссылка завершится перед ней.';
+                    try {
+                        const response = await fetch('/lorshop/link-checker/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
+        <script>
+            (() => {
+                const form = document.getElementById('lorshop-product-page-parser-form');
+                const start = document.getElementById('lorshop-product-page-parser-start');
+                const stop = document.getElementById('lorshop-product-page-parser-stop');
+                const status = document.getElementById('lorshop-product-page-parser-status');
+                const progress = document.getElementById('lorshop-product-page-parser-progress');
+                const progressTrack = document.getElementById('lorshop-product-page-parser-progress-track');
+                const message = document.getElementById('lorshop-product-page-parser-message');
+                const result = document.getElementById('lorshop-product-page-parser-result');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let currentStatus = 'idle';
+
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    start.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const buildSummary = (summary) => {
+                    if (!summary) return null;
+                    return `Обработано: ${summary.processed}; сохранено: ${summary.saved}; с ошибками: ${summary.failed}`;
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/lorshop/product-page-parser/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed') {
+                        const summary = buildSummary(data.summary);
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success';
+                        alert.setAttribute('role', 'alert');
+                        alert.textContent = summary ? `Готово. ${summary}` : 'Получение данных завершено.';
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить получение данных. Проверь журнал этапов.');
+                    }
+                };
+                const run = async () => {
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    start.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = 'Запуск сбора данных…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('log_id', logId);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/lorshop/product-page-parser', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить получение данных.');
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        start.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить получение данных.');
+                    }
+                };
+                start.addEventListener('click', run);
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущая страница завершится перед ней.';
+                    try {
+                        const response = await fetch('/lorshop/product-page-parser/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
+        <script>
+            (() => {
+                const form = document.getElementById('lorshop-product-keywords-form');
+                const start = document.getElementById('lorshop-product-keywords-start');
+                const stop = document.getElementById('lorshop-product-keywords-stop');
+                const status = document.getElementById('lorshop-product-keywords-status');
+                const progress = document.getElementById('lorshop-product-keywords-progress');
+                const progressTrack = document.getElementById('lorshop-product-keywords-progress-track');
+                const message = document.getElementById('lorshop-product-keywords-message');
+                const result = document.getElementById('lorshop-product-keywords-result');
+                const workers = document.getElementById('lorshop-product-keywords-workers');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let currentStatus = 'idle';
+
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    start.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const buildSummary = (summary) => {
+                    if (!summary) return null;
+                    return `Товаров: ${summary.total}; пачек: ${summary.batches}; записано фраз: ${summary.saved}; с ошибками: ${summary.failed}`;
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/lorshop/product-keywords/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed') {
+                        const summary = buildSummary(data.summary);
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success';
+                        alert.setAttribute('role', 'alert');
+                        alert.textContent = summary ? `Готово. ${summary}` : 'Генерация ключевых фраз завершена.';
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить генерацию ключевых фраз. Проверь журнал этапов.');
+                    }
+                };
+                const run = async () => {
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    start.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = 'Запуск генерации ключевых фраз…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('log_id', logId);
+                        payload.set('worker_count', workers.value);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/lorshop/product-keywords', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить генерацию ключевых фраз.');
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        start.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить генерацию ключевых фраз.');
+                    }
+                };
+                start.addEventListener('click', run);
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущая пачка завершится перед ней.';
+                    try {
+                        const response = await fetch('/lorshop/product-keywords/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
+        <script>
+            (() => {
+                const form = document.getElementById('lorshop-product-serp-form');
+                const start = document.getElementById('lorshop-product-serp-start');
+                const stop = document.getElementById('lorshop-product-serp-stop');
+                const status = document.getElementById('lorshop-product-serp-status');
+                const progress = document.getElementById('lorshop-product-serp-progress');
+                const progressTrack = document.getElementById('lorshop-product-serp-progress-track');
+                const message = document.getElementById('lorshop-product-serp-message');
+                const result = document.getElementById('lorshop-product-serp-result');
+                const workers = document.getElementById('lorshop-product-serp-workers');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let currentStatus = 'idle';
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    start.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const buildSummary = (summary) => {
+                    if (!summary) return null;
+                    return `Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/lorshop/product-serp/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed') {
+                        const summary = buildSummary(data.summary);
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success';
+                        alert.setAttribute('role', 'alert');
+                        alert.textContent = summary ? `Готово. ${summary}` : 'Сбор SERP завершён.';
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить сбор SERP. Проверь журнал этапов.');
+                    }
+                };
+                const run = async () => {
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    start.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = 'Запуск сбора SERP…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('log_id', logId);
+                        payload.set('worker_count', workers.value);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/lorshop/product-serp', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить сбор SERP.');
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        start.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить сбор SERP.');
+                    }
+                };
+                start.addEventListener('click', run);
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущий поиск завершится перед ней.';
+                    try {
+                        const response = await fetch('/lorshop/product-serp/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
+        <script>
+            (() => {
+                const form = document.getElementById('lorshop-product-relevance-form');
+                const start = document.getElementById('lorshop-product-relevance-start');
+                const stop = document.getElementById('lorshop-product-relevance-stop');
+                const status = document.getElementById('lorshop-product-relevance-status');
+                const progress = document.getElementById('lorshop-product-relevance-progress');
+                const progressTrack = document.getElementById('lorshop-product-relevance-progress-track');
+                const message = document.getElementById('lorshop-product-relevance-message');
+                const result = document.getElementById('lorshop-product-relevance-result');
+                const workers = document.getElementById('lorshop-product-relevance-workers');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let currentStatus = 'idle';
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    start.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const buildSummary = (summary) => {
+                    if (!summary) return null;
+                    return `Обработано: ${summary.processed}; сохранено: ${summary.saved}; важных слов: ${summary.words_found}; ошибок: ${summary.failed}`;
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/lorshop/product-relevance/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed') {
+                        const summary = buildSummary(data.summary);
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success';
+                        alert.setAttribute('role', 'alert');
+                        alert.textContent = summary ? `Готово. ${summary}` : 'Расчёт релевантности завершён.';
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить расчёт релевантности. Проверь журнал этапов.');
+                    }
+                };
+                const run = async () => {
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    start.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = 'Запуск расчёта релевантности…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('log_id', logId);
+                        payload.set('worker_count', workers.value);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/lorshop/product-relevance', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить расчёт релевантности.');
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        start.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить расчёт релевантности.');
+                    }
+                };
+                start.addEventListener('click', run);
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущий анализ завершится перед ней.';
+                    try {
+                        const response = await fetch('/lorshop/product-relevance/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
+        <script>
+            (() => {
+                const form = document.getElementById('lorshop-product-words-selection-form');
+                const start = document.getElementById('lorshop-product-words-selection-start');
+                const stop = document.getElementById('lorshop-product-words-selection-stop');
+                const status = document.getElementById('lorshop-product-words-selection-status');
+                const progress = document.getElementById('lorshop-product-words-selection-progress');
+                const progressTrack = document.getElementById('lorshop-product-words-selection-progress-track');
+                const message = document.getElementById('lorshop-product-words-selection-message');
+                const result = document.getElementById('lorshop-product-words-selection-result');
+                const workers = document.getElementById('lorshop-product-words-selection-workers');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let currentStatus = 'idle';
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    start.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const buildSummary = (summary) => {
+                    if (!summary) return null;
+                    return `Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/lorshop/product-words-selection/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed') {
+                        const summary = buildSummary(data.summary);
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success';
+                        alert.setAttribute('role', 'alert');
+                        alert.textContent = summary ? `Готово. ${summary}` : 'Отбор важных слов завершён.';
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить отбор важных слов. Проверь журнал этапов.');
+                    }
+                };
+                const run = async () => {
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    start.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = 'Запуск отбора важных слов…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('log_id', logId);
+                        payload.set('worker_count', workers.value);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/lorshop/product-words-selection', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить отбор важных слов.');
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        start.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить отбор важных слов.');
+                    }
+                };
+                start.addEventListener('click', run);
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущий товар завершится перед ней.';
+                    try {
+                        const response = await fetch('/lorshop/product-words-selection/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
         <script>
             (() => {
                 const form = document.getElementById('lorshop-product-anons-form');
@@ -2065,6 +3471,16 @@
                             data-bs-target="#gnkmed-category-text-pane" type="button" role="tab"
                             aria-controls="gnkmed-category-text-pane" aria-selected="false">Основной текст</button>
                     </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="gnkmed-link-manager-tab" data-bs-toggle="tab"
+                            data-bs-target="#gnkmed-link-manager-pane" type="button" role="tab"
+                            aria-controls="gnkmed-link-manager-pane" aria-selected="false">Менеджер ссылок</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="gnkmed-link-checker-tab" data-bs-toggle="tab"
+                            data-bs-target="#gnkmed-link-checker-pane" type="button" role="tab"
+                            aria-controls="gnkmed-link-checker-pane" aria-selected="false">Проверка ссылок</button>
+                    </li>
                 </ul>
                 <div class="tab-content">
                     <div class="tab-pane fade show active" id="gnkmed-product-anons-pane" role="tabpanel"
@@ -2202,6 +3618,88 @@
                         </div>
                         <div class="small text-muted mt-2" id="gnkmed-ct-message" aria-live="polite"></div>
                         <div id="gnkmed-ct-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="gnkmed-link-manager-pane" role="tabpanel"
+                        aria-labelledby="gnkmed-link-manager-tab" tabindex="0">
+                        <form id="gnkmed-link-manager-form" enctype="multipart/form-data">
+                            <div class="mb-3">
+                                <label class="form-label" for="gnkmed-link-manager-textarea">Список ссылок</label>
+                                <textarea class="form-control" id="gnkmed-link-manager-textarea" name="urls_text"
+                                    rows="8" placeholder="Вставьте список ссылок (каждая с новой строки)"></textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="gnkmed-link-manager-file">Или список ссылок из таблицы XLSX</label>
+                                <input class="form-control" id="gnkmed-link-manager-file" name="file" type="file"
+                                    accept=".xlsx">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="gnkmed-link-manager-workers">Потоки (параллельная проверка)</label>
+                                <select class="form-select" id="gnkmed-link-manager-workers" name="worker_count">
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                    <option value="5" selected>5</option>
+                                    <option value="6">6</option>
+                                    <option value="7">7</option>
+                                    <option value="8">8</option>
+                                    <option value="9">9</option>
+                                    <option value="10">10</option>
+                                </select>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button class="btn btn-primary" id="gnkmed-link-manager-add" type="button">Добавление</button>
+                                <button class="btn btn-outline-primary" id="gnkmed-link-manager-remove" type="button">Удаление</button>
+                                <button class="btn btn-outline-danger" id="gnkmed-link-manager-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="gnkmed-link-manager-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс обработки ссылок"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="gnkmed-link-manager-progress-track" hidden>
+                            <div class="progress-bar" id="gnkmed-link-manager-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="gnkmed-link-manager-message" aria-live="polite"></div>
+                        <div id="gnkmed-link-manager-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="gnkmed-link-checker-pane" role="tabpanel"
+                        aria-labelledby="gnkmed-link-checker-tab" tabindex="0">
+                        <form id="gnkmed-link-checker-form">
+                            <p class="text-muted">Проверяет ссылки в базе на работоспособность и обновляет их статус (status_url).</p>
+                            <div class="mb-3">
+                                <label class="form-label" for="gnkmed-link-checker-scope">Какие ссылки проверять</label>
+                                <select class="form-select" id="gnkmed-link-checker-scope" name="scope">
+                                    <option value="all" selected>Категории и товары</option>
+                                    <option value="categories">Только категории</option>
+                                    <option value="products">Только товары</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="gnkmed-link-checker-workers">Потоки (параллельная проверка)</label>
+                                <select class="form-select" id="gnkmed-link-checker-workers" name="worker_count">
+                                    <option value="5" selected>5</option>
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                    <option value="6">6</option>
+                                    <option value="7">7</option>
+                                    <option value="8">8</option>
+                                    <option value="9">9</option>
+                                    <option value="10">10</option>
+                                </select>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button class="btn btn-primary" id="gnkmed-link-checker-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="gnkmed-link-checker-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="gnkmed-link-checker-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс проверки ссылок"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="gnkmed-link-checker-progress-track" hidden>
+                            <div class="progress-bar" id="gnkmed-link-checker-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="gnkmed-link-checker-message" aria-live="polite"></div>
+                        <div id="gnkmed-link-checker-result" class="mt-3" aria-live="polite"></div>
                     </div>
                 </div>
             </div>
@@ -2639,6 +4137,354 @@
                     .finally(() => { providerModel.disabled = false; });
             })();
         </script>
+        <script>
+            (() => {
+                const form = document.getElementById('gnkmed-link-manager-form');
+                const textarea = document.getElementById('gnkmed-link-manager-textarea');
+                const fileInput = document.getElementById('gnkmed-link-manager-file');
+                const workers = document.getElementById('gnkmed-link-manager-workers');
+                const addButton = document.getElementById('gnkmed-link-manager-add');
+                const removeButton = document.getElementById('gnkmed-link-manager-remove');
+                const stop = document.getElementById('gnkmed-link-manager-stop');
+                const status = document.getElementById('gnkmed-link-manager-status');
+                const progress = document.getElementById('gnkmed-link-manager-progress');
+                const progressTrack = document.getElementById('gnkmed-link-manager-progress-track');
+                const message = document.getElementById('gnkmed-link-manager-message');
+                const result = document.getElementById('gnkmed-link-manager-result');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let currentStatus = 'idle';
+
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    addButton.disabled = active;
+                    removeButton.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const buildSummary = (summary) => {
+                    if (!summary) return null;
+                    const lines = [];
+                    if (summary.action === 'add') {
+                        lines.push(`Добавлено категорий: ${summary.categories_added}`);
+                        lines.push(`Добавлено товаров: ${summary.products_added}`);
+                        lines.push(`Уже были в базе: ${summary.categories_skipped + summary.products_skipped}`);
+                        lines.push(`Недоступных ссылок: ${summary.broken}`);
+                    } else {
+                        lines.push(`Удалено категорий: ${summary.categories_removed}`);
+                        lines.push(`Удалено товаров: ${summary.products_removed}`);
+                        lines.push(`Не найдено в базе: ${summary.categories_not_found + summary.products_not_found}`);
+                    }
+                    lines.push(`Неклассифицировано: ${summary.unclassified}`);
+                    lines.push(`Всего: ${summary.total}`);
+                    return lines.join(' · ');
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/gnkmed/link-manager/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed') {
+                        const summary = buildSummary(data.summary);
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success';
+                        alert.setAttribute('role', 'alert');
+                        alert.textContent = summary ? `Готово. ${summary}` : 'Обработка ссылок завершена.';
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить обработку ссылок. Проверь журнал этапов.');
+                    }
+                };
+                const run = async (action) => {
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    const hasText = textarea.value.trim().length > 0;
+                    const hasFile = fileInput.files && fileInput.files.length > 0;
+                    if (hasText === hasFile) {
+                        showError('Укажи список ссылок в поле или загрузи XLSX-файл — не оба источника сразу.');
+                        return;
+                    }
+                    addButton.disabled = true;
+                    removeButton.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = action === 'add' ? 'Запуск добавления…' : 'Запуск удаления…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('action', action);
+                        payload.set('log_id', logId);
+                        payload.set('worker_count', workers.value);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/gnkmed/link-manager', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить обработку ссылок.');
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        addButton.disabled = false;
+                        removeButton.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить обработку ссылок.');
+                    }
+                };
+                addButton.addEventListener('click', () => run('add'));
+                removeButton.addEventListener('click', () => run('remove'));
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущая ссылка завершится перед ней.';
+                    try {
+                        const response = await fetch('/gnkmed/link-manager/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
+        <script>
+            (() => {
+                const form = document.getElementById('gnkmed-link-checker-form');
+                const start = document.getElementById('gnkmed-link-checker-start');
+                const stop = document.getElementById('gnkmed-link-checker-stop');
+                const status = document.getElementById('gnkmed-link-checker-status');
+                const progress = document.getElementById('gnkmed-link-checker-progress');
+                const progressTrack = document.getElementById('gnkmed-link-checker-progress-track');
+                const message = document.getElementById('gnkmed-link-checker-message');
+                const result = document.getElementById('gnkmed-link-checker-result');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let currentStatus = 'idle';
+
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    start.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const buildSummary = (summary) => {
+                    if (!summary) return null;
+                    return `Проверено: ${summary.total}; рабочих: ${summary.working}; битых: ${summary.broken}` +
+                        ` · Нерабочих категорий: ${summary.categories_broken}; товаров: ${summary.products_broken}`;
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/gnkmed/link-checker/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed') {
+                        const summary = buildSummary(data.summary);
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success';
+                        alert.setAttribute('role', 'alert');
+                        alert.textContent = summary ? `Готово. ${summary}` : 'Проверка ссылок завершена.';
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить проверку ссылок. Проверь журнал этапов.');
+                    }
+                };
+                const run = async () => {
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    start.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = 'Запуск проверки…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('log_id', logId);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/gnkmed/link-checker', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить проверку ссылок.');
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        start.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить проверку ссылок.');
+                    }
+                };
+                start.addEventListener('click', run);
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущая ссылка завершится перед ней.';
+                    try {
+                        const response = await fetch('/gnkmed/link-checker/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
         <section class="card shadow-sm mt-4" aria-labelledby="riester-title">
             <div class="card-header">
                 <h5 class="mb-0" id="riester-title">RIESTER</h5>
@@ -2654,6 +4500,16 @@
                         <button class="nav-link" id="riester-category-text-tab" data-bs-toggle="tab"
                             data-bs-target="#riester-category-text-pane" type="button" role="tab"
                             aria-controls="riester-category-text-pane" aria-selected="false">Основной текст</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="riester-link-manager-tab" data-bs-toggle="tab"
+                            data-bs-target="#riester-link-manager-pane" type="button" role="tab"
+                            aria-controls="riester-link-manager-pane" aria-selected="false">Менеджер ссылок</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="riester-link-checker-tab" data-bs-toggle="tab"
+                            data-bs-target="#riester-link-checker-pane" type="button" role="tab"
+                            aria-controls="riester-link-checker-pane" aria-selected="false">Проверка ссылок</button>
                     </li>
                 </ul>
                 <div class="tab-content">
@@ -2793,9 +4649,439 @@
                         <div class="small text-muted mt-2" id="riester-ct-message" aria-live="polite"></div>
                         <div id="riester-ct-result" class="mt-3" aria-live="polite"></div>
                     </div>
+                    <div class="tab-pane fade" id="riester-link-manager-pane" role="tabpanel"
+                        aria-labelledby="riester-link-manager-tab" tabindex="0">
+                        <form id="riester-link-manager-form" enctype="multipart/form-data">
+                            <div class="mb-3">
+                                <label class="form-label" for="riester-link-manager-textarea">Список ссылок</label>
+                                <textarea class="form-control" id="riester-link-manager-textarea" name="urls_text"
+                                    rows="8" placeholder="Вставьте список ссылок (каждая с новой строки)"></textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="riester-link-manager-file">Или список ссылок из таблицы XLSX</label>
+                                <input class="form-control" id="riester-link-manager-file" name="file" type="file"
+                                    accept=".xlsx">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="riester-link-manager-workers">Потоки (параллельная проверка)</label>
+                                <select class="form-select" id="riester-link-manager-workers" name="worker_count">
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                    <option value="5" selected>5</option>
+                                    <option value="6">6</option>
+                                    <option value="7">7</option>
+                                    <option value="8">8</option>
+                                    <option value="9">9</option>
+                                    <option value="10">10</option>
+                                </select>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button class="btn btn-primary" id="riester-link-manager-add" type="button">Добавление</button>
+                                <button class="btn btn-outline-primary" id="riester-link-manager-remove" type="button">Удаление</button>
+                                <button class="btn btn-outline-danger" id="riester-link-manager-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="riester-link-manager-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс обработки ссылок"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="riester-link-manager-progress-track" hidden>
+                            <div class="progress-bar" id="riester-link-manager-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="riester-link-manager-message" aria-live="polite"></div>
+                        <div id="riester-link-manager-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="riester-link-checker-pane" role="tabpanel"
+                        aria-labelledby="riester-link-checker-tab" tabindex="0">
+                        <form id="riester-link-checker-form">
+                            <p class="text-muted">Проверяет ссылки в базе на работоспособность и обновляет их статус (status_url).</p>
+                            <div class="mb-3">
+                                <label class="form-label" for="riester-link-checker-scope">Какие ссылки проверять</label>
+                                <select class="form-select" id="riester-link-checker-scope" name="scope">
+                                    <option value="all" selected>Категории и товары</option>
+                                    <option value="categories">Только категории</option>
+                                    <option value="products">Только товары</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="riester-link-checker-workers">Потоки (параллельная проверка)</label>
+                                <select class="form-select" id="riester-link-checker-workers" name="worker_count">
+                                    <option value="5" selected>5</option>
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                    <option value="6">6</option>
+                                    <option value="7">7</option>
+                                    <option value="8">8</option>
+                                    <option value="9">9</option>
+                                    <option value="10">10</option>
+                                </select>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button class="btn btn-primary" id="riester-link-checker-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="riester-link-checker-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="riester-link-checker-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс проверки ссылок"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="riester-link-checker-progress-track" hidden>
+                            <div class="progress-bar" id="riester-link-checker-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="riester-link-checker-message" aria-live="polite"></div>
+                        <div id="riester-link-checker-result" class="mt-3" aria-live="polite"></div>
+                    </div>
                 </div>
             </div>
         </section>
+        <script>
+            (() => {
+                const form = document.getElementById('riester-link-manager-form');
+                const textarea = document.getElementById('riester-link-manager-textarea');
+                const fileInput = document.getElementById('riester-link-manager-file');
+                const workers = document.getElementById('riester-link-manager-workers');
+                const addButton = document.getElementById('riester-link-manager-add');
+                const removeButton = document.getElementById('riester-link-manager-remove');
+                const stop = document.getElementById('riester-link-manager-stop');
+                const status = document.getElementById('riester-link-manager-status');
+                const progress = document.getElementById('riester-link-manager-progress');
+                const progressTrack = document.getElementById('riester-link-manager-progress-track');
+                const message = document.getElementById('riester-link-manager-message');
+                const result = document.getElementById('riester-link-manager-result');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let currentStatus = 'idle';
+
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    addButton.disabled = active;
+                    removeButton.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const buildSummary = (summary) => {
+                    if (!summary) return null;
+                    const lines = [];
+                    if (summary.action === 'add') {
+                        lines.push(`Добавлено категорий: ${summary.categories_added}`);
+                        lines.push(`Добавлено товаров: ${summary.products_added}`);
+                        lines.push(`Уже были в базе: ${summary.categories_skipped + summary.products_skipped}`);
+                        lines.push(`Недоступных ссылок: ${summary.broken}`);
+                    } else {
+                        lines.push(`Удалено категорий: ${summary.categories_removed}`);
+                        lines.push(`Удалено товаров: ${summary.products_removed}`);
+                        lines.push(`Не найдено в базе: ${summary.categories_not_found + summary.products_not_found}`);
+                    }
+                    lines.push(`Неклассифицировано: ${summary.unclassified}`);
+                    lines.push(`Всего: ${summary.total}`);
+                    return lines.join(' · ');
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/riester/link-manager/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed') {
+                        const summary = buildSummary(data.summary);
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success';
+                        alert.setAttribute('role', 'alert');
+                        alert.textContent = summary ? `Готово. ${summary}` : 'Обработка ссылок завершена.';
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить обработку ссылок. Проверь журнал этапов.');
+                    }
+                };
+                const run = async (action) => {
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    const hasText = textarea.value.trim().length > 0;
+                    const hasFile = fileInput.files && fileInput.files.length > 0;
+                    if (hasText === hasFile) {
+                        showError('Укажи список ссылок в поле или загрузи XLSX-файл — не оба источника сразу.');
+                        return;
+                    }
+                    addButton.disabled = true;
+                    removeButton.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = action === 'add' ? 'Запуск добавления…' : 'Запуск удаления…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('action', action);
+                        payload.set('log_id', logId);
+                        payload.set('worker_count', workers.value);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/riester/link-manager', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить обработку ссылок.');
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        addButton.disabled = false;
+                        removeButton.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить обработку ссылок.');
+                    }
+                };
+                addButton.addEventListener('click', () => run('add'));
+                removeButton.addEventListener('click', () => run('remove'));
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущая ссылка завершится перед ней.';
+                    try {
+                        const response = await fetch('/riester/link-manager/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
+        <script>
+            (() => {
+                const form = document.getElementById('riester-link-checker-form');
+                const start = document.getElementById('riester-link-checker-start');
+                const stop = document.getElementById('riester-link-checker-stop');
+                const status = document.getElementById('riester-link-checker-status');
+                const progress = document.getElementById('riester-link-checker-progress');
+                const progressTrack = document.getElementById('riester-link-checker-progress-track');
+                const message = document.getElementById('riester-link-checker-message');
+                const result = document.getElementById('riester-link-checker-result');
+                const getLogOutput = () => document.getElementById('live-log-output');
+                const getLogStatus = () => document.getElementById('live-log-status');
+                const activeStatuses = new Set(['queued', 'running', 'stopping']);
+                const labels = { idle: 'Ожидает запуска', queued: 'В очереди', running: 'Выполняется',
+                    stopping: 'Остановка', stopped: 'Остановлено', completed: 'Завершено', failed: 'Ошибка' };
+                let pollTimer = null;
+                let logStream = null;
+                let currentStatus = 'idle';
+
+                const showError = (text) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-danger';
+                    alert.textContent = text;
+                    result.replaceChildren(alert);
+                };
+                const setRunControlsVisible = (visible) => {
+                    stop.hidden = !visible;
+                    status.hidden = !visible;
+                    progressTrack.hidden = !visible;
+                };
+                const renderStatus = (data) => {
+                    currentStatus = data.status || 'idle';
+                    const active = activeStatuses.has(currentStatus);
+                    const total = Number(data.candidate_count || data.total_count || 0);
+                    const processed = Number(data.processed_count || 0);
+                    const percent = total ? Math.min(100, Math.round(processed * 100 / total)) : 0;
+                    setRunControlsVisible(active);
+                    start.disabled = active;
+                    stop.disabled = data.status !== 'running';
+                    status.textContent = labels[data.status] || data.status;
+                    status.className = `badge ${data.status === 'failed' ? 'text-bg-danger' : active ? 'text-bg-primary' : 'text-bg-secondary'}`;
+                    progress.style.width = `${percent}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(percent));
+                    message.textContent = data.message || '';
+                };
+                const startPolling = () => {
+                    if (!pollTimer) {
+                        pollTimer = setInterval(() => refreshStatus().catch((error) => showError(error.message)), 1000);
+                    }
+                };
+                const buildSummary = (summary) => {
+                    if (!summary) return null;
+                    return `Проверено: ${summary.total}; рабочих: ${summary.working}; битых: ${summary.broken}` +
+                        ` · Нерабочих категорий: ${summary.categories_broken}; товаров: ${summary.products_broken}`;
+                };
+                const refreshStatus = async () => {
+                    const response = await fetch('/riester/link-checker/status', { cache: 'no-store' });
+                    if (!response.ok) throw new Error('Не удалось получить состояние сценария.');
+                    const data = await response.json();
+                    renderStatus(data);
+                    if (activeStatuses.has(data.status)) {
+                        startPolling();
+                        return;
+                    }
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    if (logStream) { logStream.close(); logStream = null; }
+                    if (data.status === 'completed') {
+                        const summary = buildSummary(data.summary);
+                        const alert = document.createElement('div');
+                        alert.className = 'alert alert-success';
+                        alert.setAttribute('role', 'alert');
+                        alert.textContent = summary ? `Готово. ${summary}` : 'Проверка ссылок завершена.';
+                        result.replaceChildren(alert);
+                    } else if (data.status === 'failed') {
+                        showError(data.message || 'Не удалось выполнить проверку ссылок. Проверь журнал этапов.');
+                    }
+                };
+                const run = async () => {
+                    const logOutput = getLogOutput();
+                    const logStatus = getLogStatus();
+                    if (!logOutput || !logStatus) {
+                        showError('Не найдена панель вывода журнала.');
+                        return;
+                    }
+                    start.disabled = true;
+                    stop.disabled = true;
+                    setRunControlsVisible(true);
+                    result.replaceChildren();
+                    logOutput.textContent = '';
+                    progress.style.width = '0%';
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    status.textContent = labels.queued;
+                    status.className = 'badge text-bg-primary';
+                    message.textContent = 'Запуск проверки…';
+                    try {
+                        const logId = crypto.randomUUID();
+                        if (logStream) logStream.close();
+                        logStatus.textContent = 'подключение…';
+                        logStream = new EventSource(`/logs/${logId}`);
+                        logStream.onopen = () => { logStatus.textContent = 'выполняется'; };
+                        logStream.onmessage = (logEvent) => window.appendLiveLogChunk(logOutput, JSON.parse(logEvent.data));
+                        logStream.addEventListener('done', () => { logStatus.textContent = 'завершено'; });
+                        logStream.onerror = () => { logStatus.textContent = 'переподключение…'; };
+
+                        const payload = new FormData(form);
+                        payload.set('log_id', logId);
+                        const controller = new AbortController();
+                        const startupTimeout = window.setTimeout(() => controller.abort(), 15000);
+                        let response;
+                        try {
+                            response = await fetch('/riester/link-checker', {
+                                method: 'POST', body: payload, signal: controller.signal,
+                            });
+                        } finally {
+                            window.clearTimeout(startupTimeout);
+                        }
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.detail || 'Не удалось запустить проверку ссылок.');
+                        renderStatus(data);
+                        startPolling();
+                        await refreshStatus();
+                    } catch (error) {
+                        try { await refreshStatus(); } catch { /* сервер пока недоступен */ }
+                        if (activeStatuses.has(currentStatus)) {
+                            message.textContent = 'Задача выполняется; состояние восстановлено с сервера.';
+                            startPolling();
+                            return;
+                        }
+                        if (logStream) { logStream.close(); logStream = null; }
+                        logStatus.textContent = 'ошибка';
+                        start.disabled = false;
+                        stop.disabled = true;
+                        setRunControlsVisible(false);
+                        status.textContent = labels.failed;
+                        status.className = 'badge text-bg-danger';
+                        showError(error.name === 'AbortError'
+                            ? 'Сервер не подтвердил запуск за 15 секунд. Состояние задачи проверено.'
+                            : error.message || 'Не удалось запустить проверку ссылок.');
+                    }
+                };
+                start.addEventListener('click', run);
+                stop.addEventListener('click', async () => {
+                    stop.disabled = true;
+                    message.textContent = 'Запрошена остановка; текущая ссылка завершится перед ней.';
+                    try {
+                        const response = await fetch('/riester/link-checker/stop', { method: 'POST' });
+                        if (!response.ok) throw new Error();
+                        await refreshStatus();
+                    } catch {
+                        showError('Не удалось отправить запрос на остановку.');
+                        stop.disabled = false;
+                    }
+                });
+                window.addEventListener('focus', () => {
+                    refreshStatus().catch((error) => showError(error.message));
+                });
+                refreshStatus().catch((error) => showError(error.message));
+            })();
+        </script>
         <script>
             (() => {
                 const form = document.getElementById('riester-product-anons-form');

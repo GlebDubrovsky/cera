@@ -49,6 +49,19 @@ SITE_CONFIGS = {
         'product_id_attribute': '',
         'product_id_pattern': r'addToBasket2\(\s*(\d+)',
         'product_content': 'div.main.overflow-hidden',
+        # Селекторы сбора данных со страницы товара.
+        'product_article': 'p.article',
+        'product_price': 'div.cart__content div.cart__price',
+        'product_tabs': 'div.tabs',
+        'product_tabs_nav': 'a.tabs__nav',
+        'product_tabs_content': 'div.tabs__content.text',
+        'recommended_products': 'ul.goods__slider',
+        # Параметры менеджера ссылок: база и таблицы хранения, признак типа по числу слэшей.
+        'database_name': 'lorshop_db',
+        'categories_table': 'lorshop_categories',
+        'products_table': 'lorshop_products',
+        'category_slash_count': 5,
+        'product_slash_count': 6,
     },
     'gnkmed': {
         'domain': 'gnkmed.ru',
@@ -63,6 +76,12 @@ SITE_CONFIGS = {
         'product_id_attribute': '',
         'product_id_pattern': r'addToBasket2\(\s*(\d+)',
         'product_content': 'div.main.overflow-hidden',
+        # Параметры менеджера ссылок: база и таблицы хранения, признак типа по числу слэшей.
+        'database_name': 'gnkmed_db',
+        'categories_table': 'gnkmed_categories',
+        'products_table': 'gnkmed_products',
+        'category_slash_count': 5,
+        'product_slash_count': 6,
     },
     'riester': {
         'domain': 'riester.su',
@@ -77,6 +96,12 @@ SITE_CONFIGS = {
         'product_id_attribute': '',
         'product_id_pattern': r'addToBasket2\(\s*(\d+)',
         'product_content': 'div.main.overflow-hidden',
+        # Параметры менеджера ссылок: база и таблицы хранения, признак типа по числу слэшей.
+        'database_name': 'riester_db',
+        'categories_table': 'riester_categories',
+        'products_table': 'riester_products',
+        'category_slash_count': 5,
+        'product_slash_count': 6,
     }
 }
 

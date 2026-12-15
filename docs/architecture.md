@@ -10,7 +10,7 @@
 | `api/routers/` | HTTP/UI-адаптеры: принимают запрос, преобразуют ввод/вывод и вызывают логику приложения. Здесь не размещается основная логика возможностей. |
 | `modules/` | Функциональные возможности продукта, сгруппированные по назначению или сервису. Ядро должно иметь вызываемую из Python точку входа и не зависеть от FastAPI. |
 | `shared/` | Общие инфраструктурные компоненты и утилиты, которые действительно используются несколькими возможностями. Это не место для логики, специфичной одной функции продукта. |
-| `scenarios/` | Кодовые сценарии, координирующие функциональные модули и общие утилиты через Python-точки входа; содержит сценарии NEWS, заполнения анонсов и основного текста для поддерживаемых сайтов (almamed, lorshop, gnkmed, riester) и обработки таблицы Vilmed в `scenarios/vilmed_product_desc/`. |
+| `scenarios/` | Кодовые сценарии, координирующие функциональные модули и общие утилиты через Python-точки входа; содержит сценарии NEWS, заполнения анонсов, основного текста и менеджера ссылок для поддерживаемых сайтов (almamed, lorshop, gnkmed, riester) и обработки таблицы Vilmed в `scenarios/vilmed_product_desc/`. |
 | `config/` | Общая конфигурация приложения. Настройки конкретной возможности или сервиса хранятся рядом с её кодом. Секреты читаются из окружения; не записывать их в документацию. |
 | `tests/` | Автоматические тесты и отдельно расположенные ручные инструменты запуска. |
 | `templates/`, `static/` | HTML-шаблоны и статические ресурсы пользовательского интерфейса. |
@@ -110,16 +110,69 @@
 
 - `lorshop_product_anons_maker.py:run_lorshop_product_anons_maker(...)` — проектный сценарий подготовки анонсов для lorshop.ru; читает профиль `SITE_CONFIGS['lorshop']` и передаёт его универсальному `run_product_anons_maker` как `site_config`.
 - `lorshop_category_text_maker.py:run_lorshop_category_text_maker(...)` — проектный сценарий заполнения основного текста для lorshop.ru; читает профиль `SITE_CONFIGS['lorshop']` и передаёт его универсальному `run_category_text_maker` как `site_config`.
+- `lorshop_link_manager.py:run_lorshop_link_manager(urls, action, ...)` — проектный сценарий менеджера ссылок для lorshop.ru; читает профиль `SITE_CONFIGS['lorshop']` и передаёт его универсальному `run_link_manager` как `site_config`.
+- `lorshop_link_checker.py:run_lorshop_link_checker(...)` — проектный сценарий проверки ссылок для lorshop.ru; читает профиль `SITE_CONFIGS['lorshop']` и передаёт его универсальному `run_link_checker` как `site_config`.
+- `lorshop_product_page_parser.py:run_lorshop_product_page_parser(...)` — проектный сценарий получения данных со страниц товаров для lorshop.ru; читает профиль `SITE_CONFIGS['lorshop']` и передаёт его универсальному `run_product_page_parser` как `site_config`.
+- `lorshop_product_keywords.py:run_lorshop_product_keywords(...)` — проектный сценарий генерации ключевых фраз для lorshop.ru; читает профиль `SITE_CONFIGS['lorshop']` и передаёт его универсальному `run_product_keywords` как `site_config`.
+- `lorshop_product_serp.py:run_lorshop_product_serp(worker_count, ...)` — проектный сценарий сбора SERP для lorshop.ru; читает профиль `SITE_CONFIGS['lorshop']` и передаёт его универсальному `run_product_serp` как `site_config`.
+- `lorshop_product_relevance.py:run_lorshop_product_relevance(worker_count, ...)` — проектный сценарий расчёта релевантности для lorshop.ru; читает профиль `SITE_CONFIGS['lorshop']` и передаёт его универсальному `run_product_relevance` как `site_config`.
+- `lorshop_product_words_selection.py:run_lorshop_product_words_selection(...)` — проектный сценарий отбора важных слов для lorshop.ru; читает профиль `SITE_CONFIGS['lorshop']` и передаёт его универсальному `run_product_words_selection` как `site_config`.
+
+### `scenarios/link_manager/`
+
+- `link_manager.py:run_link_manager(urls, action, ...)` — универсальный публичный сценарий «Менеджер ссылок», не привязанный к сайту. Принимает список URL и действие `add`/`remove`. Для `add` проверяет каждую ссылку (до пяти попыток с растущим интервалом через `modules.site_tools.url_status_checker`), делит её на категорийную или продуктовую по числу слэшей в адресе (`category_slash_count`/`product_slash_count` из профиля) и добавляет в таблицы `categories_table`/`products_table` выделенной базы `database_name`, если записи ещё нет. Для `remove` удаляет найденные URL. Имена базы и таблиц берутся из профиля `SITE_CONFIGS`; между ссылками пауза 2 секунды, остановка проверяется между итерациями.
+- `api/routers/link_manager.py` — HTTP-адаптер с `start`/`stop`/`status`; маршрут параметризован сайтом (`/{site}/link-manager`), принимает текст ссылок или XLSX-файл с колонкой `url` (разбор через `shared.phrase_import.parse_urls`), запускает проектный сценарий через `JobManager` и возвращает сводку обработки.
+- `templates/dashboard.html` — вкладка «Менеджер ссылок» в карточках LORSHOP, GNKMED и RIESTER с textarea, загрузкой XLSX, кнопками «Добавление»/«Удаление», выбором числа потоков, остановкой и прогрессом.
+
+### `scenarios/link_checker/`
+
+- `link_checker.py:run_link_checker(site_config, scope='all', worker_count=5, ...)` — универсальный публичный сценарий «Проверка ссылок», не привязанный к сайту. Читает ссылки из таблиц `categories_table`/`products_table` выделенной базы `database_name` (по `scope` можно ограничить проверку категориями или товарами), проверяет каждую на работоспособность (до пяти попыток с растущим интервалом через `modules.site_tools.url_status_checker.get_url_status`) параллельно в `worker_count` потоков (сетевая проверка — в воркерах через `shared.parallel_tasks.iter_parallel_tasks`) и записывает результат в столбец `status_url` для каждой ссылки (фактический HTTP-код или 0 для недоступных). Запись в базу и прогресс идут последовательно в управляющем потоке. Работа с базой идёт через `shared.site_db`.
+- `api/routers/link_checker.py` — HTTP-адаптер с `start`/`stop`/`status`; маршрут параметризован сайтом (`/{site}/link-checker`), принимает `scope` (`all`/`categories`/`products`) и `worker_count` (1–10), запускает проектный сценарий через `JobManager` и возвращает сводку (проверено/рабочих/битых).
+- `templates/dashboard.html` — вкладка «Проверка ссылок» в карточках LORSHOP, GNKMED и RIESTER с выбором проверяемых ссылок (категории/товары) и числа потоков, кнопками запуска/остановки, состоянием и прогрессом.
+
+### `scenarios/product_page_parser/`
+
+- `product_page_parser.py:run_product_page_parser(site_config, ...)` — универсальный публичный сценарий «Получение данных со страницы», не привязанный к сайту. Читает продуктовые ссылки из таблицы `products_table` выделенной базы `database_name`, загружает страницу каждого товара и извлекает поля по селекторам профиля: `product_id` (через `product_id_pattern` либо `product_id_attribute`), `product_name`, `product_article`, `product_price`, вкладки «Описание»/«Характеристики»/«Комплектация» (контейнер `product_tabs`, заголовки `product_tabs_nav`, содержимое `product_tabs_content`) и рекомендуемые товары (`recommended_products`). Вкладки сопоставляются с полями по тексту заголовка, содержимое сохраняется как HTML с фолбэком на текст. Данные записываются в колонки таблицы через `shared.site_db.update_product_data`. Между страницами пауза 2 секунды, остановка проверяется между итерациями, одна неудачная страница не прерывает пакет.
+- `api/routers/product_page_parser.py` — HTTP-адаптер с `start`/`stop`/`status`; маршрут параметризован сайтом (`/{site}/product-page-parser`), запускает проектный сценарий через `JobManager` и возвращает сводку (обработано/сохранено/с ошибками).
+- `templates/dashboard.html` — вкладка «Получение данных со страницы» в карточке «Заполнение описаний LORSHOP» с кнопками запуска/остановки, состоянием и прогрессом.
+
+### `scenarios/product_keywords/`
+
+- `product_keywords.py:run_product_keywords(site_config, worker_count=5, ...)` — универсальный публичный сценарий «Ключевая фраза», не привязанный к сайту. Читает через `shared.site_db.fetch_products_without_keyword` пары `product_id: product_name` товаров со `status_url = 200` и пустым `keyword`, собирает их пачками по 15 штук, подставляет список в `shared/prompts/prompt_change_products_keywords.md` (переменная `{{product_list}}`) и вызывает нейросеть через `chat_completion_with_retries`. Ответ валидируется как HTML-список `<ul class="product_list">…</ul>` (обрезка лишнего до и после, требование хотя бы одного `<li>`), после чего ключевые фразы записываются в колонку `keyword` по `product_id` через `shared.site_db.update_keyword`; чужие `id` из ответа игнорируются. Провайдер и модель берутся из `PRODUCT_KEYWORDS_PROVIDER`/`PRODUCT_KEYWORDS_MODEL` (по умолчанию deepseek / deepseek-v4.1-flash), температура 0.3, максимум токенов 30000. Пачки обрабатываются параллельно (до 5 потоков), запись фраз в базу — последовательно; пауза между запусками пачек 2 секунды.
+- `api/routers/product_keywords.py` — HTTP-адаптер с `start`/`stop`/`status`; маршрут параметризован сайтом (`/{site}/product-keywords`), запускает проектный сценарий через `JobManager` и возвращает сводку (товаров/пачек/записано фраз/с ошибками).
+- `templates/dashboard.html` — вкладка «Ключевая фраза» в карточке «Заполнение описаний LORSHOP» с выбором потоков, кнопками запуска/остановки, состоянием и прогрессом.
+
+### `scenarios/product_serp/`
+
+- `product_serp.py:run_product_serp(site_config, worker_count=5, ...)` — универсальный публичный сценарий «Поиск SERP», не привязанный к сайту. Читает через `shared.site_db.fetch_serp_candidates` товары с пустым `description`, непустым `keyword` и пустыми `comp_yandex`/`comp_google`, параллельно (до 10 потоков) собирает URL органической выдачи: до пяти попыток Yandex через `modules.xmlriver.run_module('serp', ...)`, затем Google как резерв один раз. Найденные URL сохраняются JSON-строками в `comp_yandex`/`comp_google` по ключу `url` через `shared.site_db.update_serp_urls`. Порог остановки — 5 × число потоков ошибок подряд.
+- `api/routers/product_serp.py` — HTTP-адаптер с `start`/`stop`/`status`; маршрут параметризован сайтом (`/{site}/product-serp`), принимает `worker_count` (1–10), запускает проектный сценарий через `JobManager` и возвращает сводку.
+- `templates/dashboard.html` — вкладка «Поиск serp» в карточке «Заполнение описаний LORSHOP» с выбором потоков, кнопками запуска/остановки, состоянием и прогрессом.
+
+### `scenarios/product_relevance/`
+
+- `product_relevance.py:run_product_relevance(site_config, worker_count=5, ...)` — универсальный публичный сценарий «Стартовая релевантность», не привязанный к сайту. Читает через `shared.site_db.fetch_relevance_candidates` товары с пустым `description` и `important_words`, но с URL в `comp_yandex`/`comp_google`, и параллельно (до 5 потоков) рассчитывает метрики целевой страницы и важные слова конкурентов через `modules.relevance_analyzer.run_analysis`. Общие хелперы `parse_url_list`, `competitors` и `target_metrics` переиспользуются из сценария Vilmed. Результат записывается в `score_before`/`reach_before`/`density_before` и `important_words` по ключу `url` через `shared.site_db.update_relevance_metrics`.
+- `api/routers/product_relevance.py` — HTTP-адаптер с `start`/`stop`/`status`; маршрут параметризован сайтом (`/{site}/product-relevance`), принимает `worker_count` (1–5), запускает проектный сценарий через `JobManager` и возвращает сводку.
+- `templates/dashboard.html` — вкладка «Стартовая релевантность» в карточке «Заполнение описаний LORSHOP» с выбором потоков, кнопками запуска/остановки, состоянием и прогрессом.
+
+### `scenarios/product_words_selection/`
+
+- `product_words_selection.py:run_product_words_selection(site_config, worker_count=5, ...)` — универсальный публичный сценарий «Отбор важных слов», не привязанный к сайту. Читает через `shared.site_db.fetch_words_selection_candidates` товары с непустым `important_words` и пустым `select_imp_words`, подставляет название товара и список слов в `shared/prompts/prompt_select_important_words_3.md` (переменные `{{product_name}}` и `{{words_list}}`) и вызывает нейросеть через `chat_completion_with_retries`. Ответ валидируется как однострочный список через запятую без разметки и длиной не больше исходного списка; результат сохраняется в `select_imp_words` (JSON-массив) по ключу `url` через `shared.site_db.update_selected_words`. Провайдер/модель — `WORDS_SELECTION_PROVIDER`/`WORDS_SELECTION_MODEL` (по умолчанию deepseek / deepseek-v4.1-flash), температура 0.1, токены 10000. Товары обрабатываются параллельно (до 5 потоков), запись результата в базу — последовательно; пауза между запусками товаров 2 секунды.
+- `api/routers/product_words_selection.py` — HTTP-адаптер с `start`/`stop`/`status`; маршрут параметризован сайтом (`/{site}/product-words-selection`), запускает проектный сценарий через `JobManager` и возвращает сводку.
+- `templates/dashboard.html` — вкладка «Отбор важных слов» в карточке «Заполнение описаний LORSHOP» с выбором потоков, кнопками запуска/остановки, состоянием и прогрессом.
 
 ### `scenarios/gnkmed/`
 
 - `gnkmed_product_anons_maker.py:run_gnkmed_product_anons_maker(...)` — проектный сценарий подготовки анонсов для gnkmed.ru; читает профиль `SITE_CONFIGS['gnkmed']` и передаёт его универсальному `run_product_anons_maker` как `site_config`.
 - `gnkmed_category_text_maker.py:run_gnkmed_category_text_maker(...)` — проектный сценарий заполнения основного текста для gnkmed.ru; читает профиль `SITE_CONFIGS['gnkmed']` и передаёт его универсальному `run_category_text_maker` как `site_config`.
+- `gnkmed_link_manager.py:run_gnkmed_link_manager(urls, action, ...)` — проектный сценарий менеджера ссылок для gnkmed.ru; читает профиль `SITE_CONFIGS['gnkmed']` и передаёт его универсальному `run_link_manager` как `site_config`.
+- `gnkmed_link_checker.py:run_gnkmed_link_checker(...)` — проектный сценарий проверки ссылок для gnkmed.ru; читает профиль `SITE_CONFIGS['gnkmed']` и передаёт его универсальному `run_link_checker` как `site_config`.
 
 ### `scenarios/riester/`
 
 - `riester_product_anons_maker.py:run_riester_product_anons_maker(...)` — проектный сценарий подготовки анонсов для riester.su; читает профиль `SITE_CONFIGS['riester']` и передаёт его универсальному `run_product_anons_maker` как `site_config`.
 - `riester_category_text_maker.py:run_riester_category_text_maker(...)` — проектный сценарий заполнения основного текста для riester.su; читает профиль `SITE_CONFIGS['riester']` и передаёт его универсальному `run_category_text_maker` как `site_config`.
+- `riester_link_manager.py:run_riester_link_manager(urls, action, ...)` — проектный сценарий менеджера ссылок для riester.su; читает профиль `SITE_CONFIGS['riester']` и передаёт его универсальному `run_link_manager` как `site_config`.
+- `riester_link_checker.py:run_riester_link_checker(...)` — проектный сценарий проверки ссылок для riester.su; читает профиль `SITE_CONFIGS['riester']` и передаёт его универсальному `run_link_checker` как `site_config`.
 
 ### `scenarios/canvas_structure/`
 
