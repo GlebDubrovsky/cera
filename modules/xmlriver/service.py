@@ -22,12 +22,18 @@ def run_module(
     frequency_mode: Literal["base", "both", "phrasal"] = "base",
     settings: Mapping[str, Any] | None = None,
     location_code: int | None = None,
+    progress_callback: Any = None,
+    stop_event: Any = None,
 ) -> list[dict[str, Any]]:
     """Запускает XMLRiver-модуль с необязательными настройками запроса.
 
     Если ``settings`` и ``location_code`` не заданы, XMLRiver использует
     сохранённые в кабинете параметры. Явные overrides проходят проверку,
     а код локации — сверку со справочником России для выбранного сервиса.
+
+    ``progress_callback`` (необязательно) получает счётчики ``total_count``,
+    ``processed_count`` и ``error_count`` по ходу обработки фраз, а
+    ``stop_event`` прерывает перебор между фразами для вежливой остановки.
     """
     spec = get_module(module_id)
     if not phrases or any(not isinstance(phrase, str) or not phrase.strip() for phrase in phrases):
@@ -50,6 +56,10 @@ def run_module(
         "api_key": XMLRIVER_KEY,
         "settings": request_settings,
     }
+    if progress_callback is not None:
+        arguments["progress_callback"] = progress_callback
+    if stop_event is not None:
+        arguments["stop_event"] = stop_event
     if module_id == "frequency" and frequency_mode != "base":
         arguments["mode"] = frequency_mode
     if module_id in {"serp", "google_serp"}:

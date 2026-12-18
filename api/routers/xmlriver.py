@@ -1,29 +1,39 @@
-"""FastAPI-маршруты для веб-запуска модулей XMLRiver."""
+"""FastAPI-адаптер модулей XMLRiver: запуск, остановка и статус задач.
+
+Вкладки интерфейса работают через общий контроллер запуска: POST start ставит
+задачу в очередь и возвращает JSON со статусом, GET status опрашивает прогресс,
+а POST stop запрашивает вежливую остановку между фразами. Результат остаётся
+доступным для скачивания по ``/download/xmlriver/{module_id}/{request_id}``.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import threading
 import uuid
-from html import escape
 from pathlib import Path
 from typing import Any, Literal, Mapping
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from modules.xmlriver.export import append_phrasal_values_xlsx, write_results_xlsx
+from modules.xmlriver.export import append_frequency_values_xlsx, write_results_xlsx
+from modules.xmlriver.locations import is_valid_location
+from modules.xmlriver.options import get_module_options, normalize_settings
+from modules.xmlriver.registry import MODULES
+from modules.xmlriver.service import XMLRiverConfigurationError, run_module
 from shared.log_stream import run_with_log_capture
 from shared.phrase_import import PhraseInputError, parse_phrases
 from shared.temp_storage import manage_temp_dir
-from modules.xmlriver.options import get_module_options
-from modules.xmlriver.registry import MODULES
-from modules.xmlriver.service import XMLRiverConfigurationError, run_module
 
 router = APIRouter()
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+_result_ids: dict[str, str | None] = {}
+_result_lock = threading.Lock()
 
 
 class GoogleSERPRequest(BaseModel):
@@ -37,32 +47,34 @@ class GoogleSERPRequest(BaseModel):
     location_code: int | None = None
 
 
-def _run_job(
+def _job_id(module_id: str) -> str:
+    return f"xmlriver_{module_id}"
+
+
+def _run_xmlriver_job(
     module_id: str,
     phrases_text: str,
     filename: str,
     content: bytes,
     top_n: int,
-    phrasal_only: bool = False,
-    settings: Mapping[str, Any] | None = None,
-    location_code: int | None = None,
-) -> str:
-    """Обрабатывает запрос, сохраняя результат в отдельной временной папке."""
-    print(f"[XMLRIVER][{module_id.upper()}][INPUT][START] Проверка входных данных.", flush=True)
-    phrases = parse_phrases(phrases_text, filename or None, content or None)
-    print(f"[XMLRIVER][{module_id.upper()}][INPUT][SUCCESS] Подготовлено фраз: {len(phrases)}.", flush=True)
-
-    request_id = str(uuid.uuid4())
+    phrasal_only: bool,
+    settings: Mapping[str, Any] | None,
+    location_code: int | None,
+    request_id: str,
+    *,
+    stop_event: Any,
+    progress_callback: Any,
+) -> None:
+    """Обрабатывает запрос в фоновом потоке и сохраняет XLSX во временную папку."""
     work_type = f"xmlriver_{module_id}"
-    temp_dir = manage_temp_dir(request_id, "create", work_type)
-    if not temp_dir:
-        raise RuntimeError("Не удалось подготовить временное хранилище результата.")
-
-    frequency_mode = "base"
-    if module_id == "frequency":
-        frequency_mode = "phrasal" if filename and phrasal_only else "both"
-
     try:
+        phrases = parse_phrases(phrases_text, filename or None, content or None)
+        print(f"[XMLRIVER][{module_id.upper()}][INPUT][SUCCESS] Подготовлено фраз: {len(phrases)}.", flush=True)
+
+        frequency_mode = "base"
+        if module_id == "frequency":
+            frequency_mode = "phrasal" if filename and phrasal_only else "both"
+
         run_arguments: dict[str, Any] = {"top_n": top_n}
         if frequency_mode != "base":
             run_arguments["frequency_mode"] = frequency_mode
@@ -70,154 +82,134 @@ def _run_job(
             run_arguments["settings"] = settings
         if location_code is not None:
             run_arguments["location_code"] = location_code
-        results = run_module(module_id, phrases, **run_arguments)
+
+        results = run_module(
+            module_id,
+            phrases,
+            progress_callback=progress_callback,
+            stop_event=stop_event,
+            **run_arguments,
+        )
+        if stop_event.is_set():
+            print(f"[XMLRIVER][{module_id.upper()}][JOB][STOPPED] Получен сигнал остановки; результат не сохраняется.", flush=True)
+            return
+
         print(f"[XMLRIVER][{module_id.upper()}][EXPORT][START] Формирование таблицы XLSX.", flush=True)
+        temp_dir = manage_temp_dir(request_id, "create", work_type)
+        if not temp_dir:
+            raise RuntimeError("Не удалось подготовить временное хранилище результата.")
         output_path = Path(temp_dir) / "result.xlsx"
-        if module_id == "frequency" and filename and phrasal_only:
-            append_phrasal_values_xlsx(output_path, content, results)
+        if module_id == "frequency" and filename:
+            append_frequency_values_xlsx(output_path, content, results, frequency_mode)
         else:
             write_results_xlsx(output_path, module_id, results)
         print(f"[XMLRIVER][{module_id.upper()}][EXPORT][SUCCESS] Файл XLSX готов.", flush=True)
-        return request_id
     except Exception:
         manage_temp_dir(request_id, "delete", work_type)
-        print(f"[XMLRIVER][{module_id.upper()}][ERROR] Задача прервана; временный результат удалён.", flush=True)
+        print(f"[XMLRIVER][{module_id.upper()}][JOB][FAILURE] Задача прервана; временный результат удалён.", flush=True)
         raise
 
 
-def _error_response(error: Exception) -> HTMLResponse:
-    """Показывает безопасные ошибки ввода и настройки, не детали API."""
-    if isinstance(error, (PhraseInputError, XMLRiverConfigurationError)):
-        message = str(error)
-    elif isinstance(error, ValueError):
-        message = "Некорректные параметры запуска. Проверь ввод и выбери допустимое число результатов."
-    else:
-        message = "Не удалось выполнить обработку. Проверь настройки и журнал этапов."
-    return HTMLResponse(
-        f'<div class="alert alert-danger" role="alert">{escape(message)}</div>',
-        status_code=400 if isinstance(error, (PhraseInputError, ValueError)) else 500,
-    )
-
-
-async def _submit(
+@router.post("/api/xmlriver/{module_id}/start")
+async def start_xmlriver(
     module_id: str,
-    phrases_text: str,
-    phrases_file: UploadFile | None,
-    log_id: str,
-    top_n: int = 10,
-    phrasal_only: bool = False,
-    settings_mode: Literal["simple", "detailed"] = "simple",
-    settings_json: str = "{}",
-    location_code: str = "",
-) -> HTMLResponse:
+    request: Request,
+    phrases_text: str = Form(""),
+    phrases_file: UploadFile | None = File(None),
+    log_id: str = Form(""),
+    top_n: int = Form(10),
+    phrasal_only: bool = Form(False),
+    settings_mode: Literal["simple", "detailed"] = Form("simple"),
+    settings_json: str = Form("{}"),
+    location_code: str = Form(""),
+) -> dict[str, object]:
+    if module_id not in MODULES:
+        raise HTTPException(404, "Модуль XMLRiver не найден.")
+
     filename = phrases_file.filename or "" if phrases_file else ""
     content = await phrases_file.read(MAX_UPLOAD_BYTES + 1) if phrases_file and filename else b""
     if len(content) > MAX_UPLOAD_BYTES:
-        return HTMLResponse('<div class="alert alert-danger">Размер XLSX-файла не должен превышать 10 МБ.</div>', status_code=400)
+        raise HTTPException(400, "Размер XLSX-файла не должен превышать 10 МБ.")
+
+    try:
+        parse_phrases(phrases_text, filename or None, content or None)
+    except PhraseInputError as error:
+        raise HTTPException(400, str(error)) from None
 
     detailed_settings: Mapping[str, Any] | None = None
     selected_location: int | None = None
     if settings_mode == "detailed":
         try:
             parsed_settings = json.loads(settings_json)
-        except (json.JSONDecodeError, TypeError) as error:
-            return _error_response(ValueError("Некорректный формат детальных параметров."))
+        except (json.JSONDecodeError, TypeError):
+            raise HTTPException(400, "Некорректный формат детальных параметров.") from None
         if not isinstance(parsed_settings, dict):
-            return _error_response(ValueError("Детальные параметры должны быть объектом."))
-        detailed_settings = parsed_settings
+            raise HTTPException(400, "Детальные параметры должны быть объектом.")
         if location_code:
             try:
                 selected_location = int(location_code)
             except ValueError:
-                return _error_response(ValueError("Некорректный код локации."))
+                raise HTTPException(400, "Некорректный код локации.") from None
+        try:
+            normalize_settings(module_id, parsed_settings)
+            if selected_location is not None and not is_valid_location(module_id, selected_location):
+                raise ValueError("Код локации отсутствует в справочнике России для выбранного модуля.")
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        detailed_settings = parsed_settings
 
     try:
-        request_id = await asyncio.to_thread(
-            run_with_log_capture,
-            log_id,
-            _run_job,
-            module_id,
-            phrases_text,
-            filename,
-            content,
-            top_n,
-            phrasal_only,
-            detailed_settings,
-            selected_location,
-        )
-    except Exception as error:
-        return _error_response(error)
+        normalized_log_id = str(uuid.UUID(log_id))
+    except (ValueError, AttributeError, TypeError):
+        raise HTTPException(400, "Некорректный идентификатор журнала.") from None
 
-    download_url = f"/download/xmlriver/{module_id}/{request_id}"
-    return HTMLResponse(
-        '<div class="alert alert-success d-flex align-items-center" role="alert">'
-        '<span>Обработка завершена. </span>'
-        f'<a href="{download_url}" class="btn btn-sm btn-success ms-2" download>Скачать XLSX</a>'
-        '</div>'
+    manager = getattr(request.app.state, "job_manager", None)
+    if manager is None:
+        raise HTTPException(503, "Менеджер фоновых задач недоступен.")
+
+    request_id = str(uuid.uuid4())
+    started = manager.start(
+        _job_id(module_id),
+        run_with_log_capture,
+        normalized_log_id,
+        _run_xmlriver_job,
+        module_id,
+        phrases_text,
+        filename,
+        content,
+        top_n,
+        phrasal_only,
+        detailed_settings,
+        selected_location,
+        request_id,
     )
+    if not started:
+        raise HTTPException(409, "Обработка уже выполняется или останавливается.")
+    with _result_lock:
+        _result_ids[module_id] = request_id
+    return {"started": True, "result_id": request_id, **manager.get_status(_job_id(module_id))}
 
 
-@router.post("/xmlriver/frequency", response_class=HTMLResponse)
-async def run_frequency(
-    phrases_text: str = Form(""),
-    phrases_file: UploadFile | None = File(None),
-    log_id: str = Form(""),
-    phrasal_only: bool = Form(False),
-    settings_mode: Literal["simple", "detailed"] = Form("simple"),
-    settings_json: str = Form("{}"),
-    location_code: str = Form(""),
-) -> HTMLResponse:
-    return await _submit(
-        "frequency", phrases_text, phrases_file, log_id, phrasal_only=phrasal_only,
-        settings_mode=settings_mode, settings_json=settings_json, location_code=location_code,
-    )
+@router.post("/api/xmlriver/{module_id}/stop")
+async def stop_xmlriver(module_id: str, request: Request) -> dict[str, object]:
+    if module_id not in MODULES:
+        raise HTTPException(404, "Модуль XMLRiver не найден.")
+    manager = getattr(request.app.state, "job_manager", None)
+    if manager is None:
+        raise HTTPException(503, "Менеджер фоновых задач недоступен.")
+    return {"stop_requested": manager.stop(_job_id(module_id)), **manager.get_status(_job_id(module_id))}
 
 
-@router.post("/xmlriver/popular", response_class=HTMLResponse)
-async def run_popular(
-    phrases_text: str = Form(""),
-    phrases_file: UploadFile | None = File(None),
-    log_id: str = Form(""),
-    settings_mode: Literal["simple", "detailed"] = Form("simple"),
-    settings_json: str = Form("{}"),
-    location_code: str = Form(""),
-) -> HTMLResponse:
-    return await _submit(
-        "popular", phrases_text, phrases_file, log_id,
-        settings_mode=settings_mode, settings_json=settings_json, location_code=location_code,
-    )
-
-
-@router.post("/xmlriver/serp", response_class=HTMLResponse)
-async def run_serp(
-    phrases_text: str = Form(""),
-    phrases_file: UploadFile | None = File(None),
-    top_n: int = Form(20),
-    log_id: str = Form(""),
-    settings_mode: Literal["simple", "detailed"] = Form("simple"),
-    settings_json: str = Form("{}"),
-    location_code: str = Form(""),
-) -> HTMLResponse:
-    return await _submit(
-        "serp", phrases_text, phrases_file, log_id, top_n,
-        settings_mode=settings_mode, settings_json=settings_json, location_code=location_code,
-    )
-
-
-@router.post("/xmlriver/google_serp", response_class=HTMLResponse)
-async def run_google_serp(
-    phrases_text: str = Form(""),
-    phrases_file: UploadFile | None = File(None),
-    top_n: int = Form(10),
-    log_id: str = Form(""),
-    settings_mode: Literal["simple", "detailed"] = Form("simple"),
-    settings_json: str = Form("{}"),
-    location_code: str = Form(""),
-) -> HTMLResponse:
-    return await _submit(
-        "google_serp", phrases_text, phrases_file, log_id, top_n,
-        settings_mode=settings_mode, settings_json=settings_json, location_code=location_code,
-    )
+@router.get("/api/xmlriver/{module_id}/status")
+async def status_xmlriver(module_id: str, request: Request) -> dict[str, object]:
+    if module_id not in MODULES:
+        raise HTTPException(404, "Модуль XMLRiver не найден.")
+    manager = getattr(request.app.state, "job_manager", None)
+    if manager is None:
+        raise HTTPException(503, "Менеджер фоновых задач недоступен.")
+    with _result_lock:
+        result_id = _result_ids.get(module_id)
+    return {**manager.get_status(_job_id(module_id)), "result_id": result_id}
 
 
 @router.get("/api/xmlriver/options/{module_id}")

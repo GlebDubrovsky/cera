@@ -55,7 +55,7 @@ class LinkManagerTests(unittest.TestCase):
         )
 
     def test_add_inserts_working_classified_urls(self) -> None:
-        with patch('scenarios.link_manager.link_manager._is_working', return_value=True), \
+        with patch('scenarios.link_manager.link_manager._check_status', return_value=200), \
              patch('scenarios.link_manager.link_manager._database_engine', return_value=FakeEngine()), \
              patch('scenarios.link_manager.link_manager._url_exists', return_value=False), \
              patch('scenarios.link_manager.link_manager._insert_url') as insert_mock, \
@@ -66,6 +66,8 @@ class LinkManagerTests(unittest.TestCase):
         self.assertEqual(result.products_added, 1)
         self.assertEqual(result.working, 2)
         self.assertEqual(insert_mock.call_count, 2)
+        for call in insert_mock.call_args_list:
+            self.assertEqual(call.args[3], 200)
 
     def test_remove_deletes_classified_urls(self) -> None:
         with patch('scenarios.link_manager.link_manager._database_engine', return_value=FakeEngine()), \

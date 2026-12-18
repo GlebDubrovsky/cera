@@ -5,6 +5,9 @@
 цену, описание, характеристики, комплектацию и рекомендуемые товары, после
 чего сохраняет собранные поля в те же строки таблицы.
 
+Обрабатываются только товары с пустым ``product_id``, чтобы повторный прогон
+не перезаписывал данные уже разобранных страниц.
+
 Движок не привязан к конкретному сайту: профиль передаётся через
 ``site_config``, где указаны имя базы, таблица товаров и CSS-селекторы
 извлечения полей. Вкладки описания/характеристик/комплектации сопоставляются
@@ -30,7 +33,7 @@ from shared.page_content import (
     _request_html,
     validate_public_url,
 )
-from shared.site_db import fetch_table_urls, site_database_engine, update_product_data
+from shared.site_db import fetch_unparsed_product_urls, site_database_engine, update_product_data
 
 MIN_ITERATION_DELAY_SECONDS = 2
 
@@ -208,7 +211,7 @@ def run_product_page_parser(
     counts = {'processed': 0, 'saved': 0, 'failed': 0}
     try:
         with engine.connect() as connection:
-            urls = fetch_table_urls(connection, products_table)
+            urls = fetch_unparsed_product_urls(connection, products_table)
         total = len(urls)
         print(
             f'[PRODUCT_PAGE_PARSER][TOTAL][INFO] Страниц товаров к обработке: {total}.',

@@ -105,6 +105,8 @@ def fetch_google_search_results(
     timeout: float = 30,
     retries: int = 2,
     retry_delay: float = 1,
+    progress_callback: Any = None,
+    stop_event: Any = None,
 ) -> list[dict[str, Any]]:
     """Возвращает до 10, 20 или 30 органических результатов Google на фразу.
 
@@ -121,14 +123,23 @@ def fetch_google_search_results(
         raise ValueError("Количество повторных попыток не может быть отрицательным.")
 
     phrase_count = len(phrases)
+    if progress_callback is not None:
+        progress_callback(total_count=phrase_count)
     print(f"[XMLRIVER][GOOGLE_SERP][START] Начат сбор ТОП {top_n} для {phrase_count} фраз.", flush=True)
     results: list[dict[str, Any]] = []
+    error_count = 0
     # Каждая фраза обрабатывается отдельно, чтобы сетевой сбой не отменял весь пакет.
     for phrase_index, phrase in enumerate(phrases, start=1):
+        if stop_event is not None and stop_event.is_set():
+            print("[XMLRIVER][GOOGLE_SERP][STOPPED] Получен сигнал остановки; оставшиеся фразы пропущены.", flush=True)
+            break
         print(f"[XMLRIVER][GOOGLE_SERP][REQUEST] Фраза {phrase_index}/{phrase_count}: подготовка запроса.", flush=True)
         clean_phrase = phrase.strip()
         if not clean_phrase:
+            error_count += 1
             results.append({"phrase": phrase, "results": [], "responses": [], "error": "Поисковая фраза не должна быть пустой."})
+            if progress_callback is not None:
+                progress_callback(processed_count=phrase_index, error_count=error_count)
             continue
 
         organic_results: list[dict[str, str]] = []
@@ -174,7 +185,11 @@ def fetch_google_search_results(
             "error": error_message,
         }
         results.append(phrase_result)
-        if error_message is None:
+        if error_message is not None:
+            error_count += 1
+        else:
             print(f"[XMLRIVER][GOOGLE_SERP][SUCCESS] Фраза {phrase_index}/{phrase_count}: результатов {len(organic_results[:top_n])}.", flush=True)
+        if progress_callback is not None:
+            progress_callback(processed_count=phrase_index, error_count=error_count)
     print(f"[XMLRIVER][GOOGLE_SERP][FINAL] Обработка завершена: {len(results)} результатов.", flush=True)
     return results

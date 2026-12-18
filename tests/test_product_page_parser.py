@@ -82,7 +82,7 @@ class ProductPageParserFieldTests(unittest.TestCase):
 class ProductPageParserTests(unittest.TestCase):
     def test_saves_fields_for_each_product(self) -> None:
         with patch('scenarios.product_page_parser.product_page_parser.site_database_engine', return_value=FakeEngine()), \
-             patch('scenarios.product_page_parser.product_page_parser.fetch_table_urls', return_value=['https://lorshop.ru/p/']), \
+             patch('scenarios.product_page_parser.product_page_parser.fetch_unparsed_product_urls', return_value=['https://lorshop.ru/p/']), \
              patch('scenarios.product_page_parser.product_page_parser._request_page', return_value=PRODUCT_HTML), \
              patch('scenarios.product_page_parser.product_page_parser.update_product_data') as update_mock, \
              patch('scenarios.product_page_parser.product_page_parser._sleep_between_iterations'):
@@ -96,7 +96,7 @@ class ProductPageParserTests(unittest.TestCase):
 
     def test_failed_page_does_not_abort_batch(self) -> None:
         with patch('scenarios.product_page_parser.product_page_parser.site_database_engine', return_value=FakeEngine()), \
-             patch('scenarios.product_page_parser.product_page_parser.fetch_table_urls', return_value=['https://lorshop.ru/p/']), \
+             patch('scenarios.product_page_parser.product_page_parser.fetch_unparsed_product_urls', return_value=['https://lorshop.ru/p/']), \
              patch('scenarios.product_page_parser.product_page_parser._request_page', side_effect=PageFetchError('ошибка')), \
              patch('scenarios.product_page_parser.product_page_parser.update_product_data') as update_mock, \
              patch('scenarios.product_page_parser.product_page_parser._sleep_between_iterations'):

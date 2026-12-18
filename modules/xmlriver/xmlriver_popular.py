@@ -111,6 +111,8 @@ def fetch_popular_queries(
     timeout: float = 30,
     retries: int = 2,
     retry_delay: float = 1,
+    progress_callback: Any = None,
+    stop_event: Any = None,
 ) -> list[dict[str, Any]]:
     """Собирает популярные и похожие запросы отдельно для каждой фразы.
 
@@ -121,10 +123,16 @@ def fetch_popular_queries(
         raise ValueError("Не заданы user_id и api_key.")
 
     phrase_count = len(phrases)
+    if progress_callback is not None:
+        progress_callback(total_count=phrase_count)
     print(f"[XMLRIVER][POPULAR][START] Начат сбор фраз для {phrase_count} исходных запросов.", flush=True)
     results: list[dict[str, Any]] = []
+    error_count = 0
     # Ошибка отдельной фразы не останавливает пакет: частичный отчёт полезен для остальных запросов.
     for index, phrase in enumerate(phrases, start=1):
+        if stop_event is not None and stop_event.is_set():
+            print("[XMLRIVER][POPULAR][STOPPED] Получен сигнал остановки; оставшиеся фразы пропущены.", flush=True)
+            break
         print(f"[XMLRIVER][POPULAR][REQUEST] Запрос {index}/{phrase_count} отправляется.", flush=True)
         try:
             response = _request_popular(
@@ -145,6 +153,7 @@ def fetch_popular_queries(
             })
             print(f"[XMLRIVER][POPULAR][SUCCESS] Запрос {index}/{phrase_count}: найдено {len(popular_phrases)} фраз.", flush=True)
         except (XMLRiverPopularError, ValueError) as error:
+            error_count += 1
             results.append({
                 "phrase": phrase,
                 "popular": [],
@@ -152,5 +161,7 @@ def fetch_popular_queries(
                 "error": str(error),
             })
             print(f"[XMLRIVER][POPULAR][ERROR] Запрос {index}/{phrase_count} завершился с {type(error).__name__}.", flush=True)
+        if progress_callback is not None:
+            progress_callback(processed_count=index, error_count=error_count)
     print(f"[XMLRIVER][POPULAR][FINAL] Обработка завершена: {len(results)} результатов.", flush=True)
     return results

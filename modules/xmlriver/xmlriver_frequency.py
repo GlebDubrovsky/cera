@@ -103,15 +103,23 @@ def fetch_frequencies(
     retries: int = 2,
     retry_delay: float = 1,
     mode: FrequencyMode = "base",
+    progress_callback: Any = None,
+    stop_event: Any = None,
 ) -> list[dict[str, Any]]:
     """Собирает базовую, фразовую или обе частотности для каждого запроса."""
     if mode not in {"base", "both", "phrasal"}:
         raise ValueError("Неизвестный режим сбора частотности.")
 
     phrase_count = len(phrases)
+    if progress_callback is not None:
+        progress_callback(total_count=phrase_count)
     print(f"[XMLRIVER][FREQUENCY][START] Начат сбор частотности для {phrase_count} фраз, режим: {mode}.", flush=True)
     results: list[dict[str, Any]] = []
+    error_count = 0
     for index, phrase in enumerate(phrases, start=1):
+        if stop_event is not None and stop_event.is_set():
+            print("[XMLRIVER][FREQUENCY][STOPPED] Получен сигнал остановки; оставшиеся фразы пропущены.", flush=True)
+            break
         result: dict[str, Any] = {
             "phrase": phrase,
             "total_value": None,
@@ -149,6 +157,9 @@ def fetch_frequencies(
 
         if errors:
             result["error"] = "; ".join(errors)
+            error_count += 1
         results.append(result)
+        if progress_callback is not None:
+            progress_callback(processed_count=index, error_count=error_count)
     print(f"[XMLRIVER][FREQUENCY][FINAL] Обработка завершена: {len(results)} результатов.", flush=True)
     return results

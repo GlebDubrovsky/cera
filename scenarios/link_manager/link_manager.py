@@ -2,7 +2,8 @@
 
 Принимает список URL (из текста или XLSX), проверяет их работоспособность,
 делит на категорийные и продуктовые по числу слэшей в адресе и записывает их
-в соответствующие таблицы базы сайта. Режим ``remove`` удаляет найденные URL.
+в соответствующие таблицы базы сайта. При добавлении в ``status_url`` сразу
+сохраняется фактический HTTP-код проверки. Режим ``remove`` удаляет найденные URL.
 
 Сетевая проверка доступности выполняется параллельно в ограниченном пуле
 потоков (``worker_count``), а запись в базу и обновление прогресса идут
@@ -24,12 +25,8 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from config.config import get_database_url, SITE_CONFIGS
-from modules.site_tools.url_status_checker import (
-    URLStatusChecker,
-    URLStatusCheckError,
-)
+from modules.site_tools.url_status_checker import get_url_status
 from shared.database import create_database_engine, normalize_database_url
-from shared.page_content import PageFetchError, PageInputError
 from shared.parallel_tasks import iter_parallel_tasks
 
 ACTION_ADD = 'add'
@@ -145,8 +142,11 @@ def _url_exists(connection, table: str, url: str) -> bool:
     return connection.execute(statement, {'url': url}).first() is not None
 
 
-def _insert_url(connection, table: str, url: str) -> None:
-    connection.execute(text(f'INSERT INTO "{table}" (url) VALUES (:url)'), {'url': url})
+def _insert_url(connection, table: str, url: str, status: int) -> None:
+    connection.execute(
+        text(f'INSERT INTO "{table}" (url, status_url) VALUES (:url, :status)'),
+        {'url': url, 'status': status},
+    )
 
 
 def _delete_url(connection, table: str, url: str) -> int:
@@ -169,22 +169,19 @@ def _normalize_urls(urls: list[str]) -> list[str]:
     return normalized
 
 
-def _is_working(url: str) -> bool:
-    """Проверяет доступность URL с пятью попытками и растущим интервалом."""
-    checker = URLStatusChecker(
+def _check_status(url: str) -> int:
+    """Возвращает фактический HTTP-код ссылки (0 при недоступности).
+
+    Проверка выполняется с ``CHECK_ATTEMPTS`` попытками и растущим интервалом;
+    сетевые сбои и непубличные адреса трактуются как недоступность без исключения.
+    """
+    return get_url_status(
+        url,
         timeout_seconds=15,
         attempts=CHECK_ATTEMPTS,
         pause_seconds=CHECK_PAUSE_SECONDS,
         backoff_multiplier=CHECK_BACKOFF_MULTIPLIER,
     )
-    try:
-        response = checker.check_url(url)
-        try:
-            return response.status_code == 200
-        finally:
-            response.close()
-    except (URLStatusCheckError, PageInputError, PageFetchError):
-        return False
 
 
 def run_link_manager(
@@ -201,6 +198,7 @@ def run_link_manager(
     Публичный entry point, доступный и из кода, и через HTTP-адаптер.
     Проверка доступности выполняется параллельно в ``worker_count`` потоков;
     запись в базу идёт последовательно, чтобы сохранить порядок транзакций.
+    Рабочие ссылки вставляются вместе с фактическим HTTP-кодом в ``status_url``.
     """
     print(f'[LINK_MANAGER][START][SUCCESS] Запуск менеджера ссылок; действие: {action}.', flush=True)
     report = progress_callback or (lambda **_: None)
@@ -238,7 +236,7 @@ def run_link_manager(
             for result in iter_parallel_tasks(
                 normalized,
                 worker_count,
-                _is_working,
+                _check_status,
                 stop_event=stop_event,
                 worker_delay_seconds=MIN_ITERATION_DELAY_SECONDS,
                 thread_name_prefix='link-manager-check',
@@ -246,10 +244,12 @@ def run_link_manager(
                 _check_stop(stop_event, 'ITEM')
                 url = result.item
                 processed += 1
-                if result.error is not None or not result.value:
+                status_code = result.value
+                if result.error is not None or status_code != 200:
                     counts['broken'] += 1
                     print(
-                        f'[LINK_MANAGER][ITEM][FAILURE] Ссылка {processed}/{total} недоступна.',
+                        f'[LINK_MANAGER][ITEM][FAILURE] Ссылка {processed}/{total} недоступна '
+                        f'(HTTP {status_code if status_code is not None else "—"}).',
                         flush=True,
                     )
                 else:
@@ -272,11 +272,11 @@ def run_link_manager(
                                     f'уже есть в таблице {table}.', flush=True,
                                 )
                             else:
-                                _insert_url(connection, table, url)
+                                _insert_url(connection, table, url, status_code)
                                 counts[f'{prefix}_added'] += 1
                                 print(
                                     f'[LINK_MANAGER][ITEM][SUCCESS] Ссылка {processed}/{total} '
-                                    f'добавлена в таблицу {table}.', flush=True,
+                                    f'добавлена в таблицу {table} (HTTP {status_code}).', flush=True,
                                 )
                 report(
                     total_count=total, candidate_count=total, processed_count=processed,
