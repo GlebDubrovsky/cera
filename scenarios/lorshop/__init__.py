@@ -9,6 +9,8 @@ from .lorshop_product_keywords import run_lorshop_product_keywords
 from .lorshop_product_serp import run_lorshop_product_serp
 from .lorshop_product_relevance import run_lorshop_product_relevance
 from .lorshop_product_words_selection import run_lorshop_product_words_selection
+from .lorshop_product_description import run_lorshop_product_description
+from .lorshop_product_description_insert import run_lorshop_product_description_insert
 
 __all__ = [
     'run_lorshop_product_anons_maker',
@@ -20,4 +22,6 @@ __all__ = [
     'run_lorshop_product_serp',
     'run_lorshop_product_relevance',
     'run_lorshop_product_words_selection',
+    'run_lorshop_product_description',
+    'run_lorshop_product_description_insert',
 ]

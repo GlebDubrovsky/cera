@@ -7,6 +7,9 @@ XMLRIVER_USER = os.getenv("XMLRIVER_USER", "").strip()
 XMLRIVER_KEY = os.getenv("XMLRIVER_KEY", "").strip()
 VILMED_LOGIN = os.getenv("VILMED_LOGIN", "").strip()
 VILMED_PASSWORD = os.getenv("VILMED_PASSWORD", "")
+LORSHOP_AUTHORIZATION_PAGE = os.getenv("LORSHOP_AUTHORIZATION_PAGE", "").strip()
+LORSHOP_LOGIN = os.getenv("LORSHOP_LOGIN", "").strip()
+LORSHOP_PASSWORD = os.getenv("LORSHOP_PASSWORD", "")
 
 
 def get_database_url() -> str | None:
@@ -56,6 +59,18 @@ SITE_CONFIGS = {
         'product_tabs_nav': 'a.tabs__nav',
         'product_tabs_content': 'div.tabs__content.text',
         'recommended_products': 'ul.goods__slider',
+        # Селекторы и шаблон вставки описания в административную панель Bitrix.
+        'input_login': 'input[name="USER_LOGIN"]',
+        'input_password': 'input[name="USER_PASSWORD"]',
+        'button_login': 'input[name="Login"]',
+        'template_edit_product_page': (
+            'https://lorshop.ru/bitrix/admin/iblock_element_edit.php?'
+            'IBLOCK_ID=33&type=1c_catalog&lang=ru&ID={product_id}&find_section_section=-1&WF=Y'
+        ),
+        'detail_tab': 'span[title="Детальная информация ( Ctrl+Alt+Q ) "]',
+        'html_mode': '#bxed_DETAIL_TEXT_html',
+        'html_textarea': 'textarea#bxed_DETAIL_TEXT',
+        'save': 'input#save',
         # Параметры менеджера ссылок: база и таблицы хранения, признак типа по числу слэшей.
         'database_name': 'lorshop_db',
         'categories_table': 'lorshop_categories',

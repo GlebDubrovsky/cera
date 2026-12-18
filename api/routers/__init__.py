@@ -21,6 +21,8 @@ from api.routers.product_keywords import router as product_keywords_router
 from api.routers.product_serp import router as product_serp_router
 from api.routers.product_relevance import router as product_relevance_router
 from api.routers.product_words_selection import router as product_words_selection_router
+from api.routers.product_description import router as product_description_router
+from api.routers.product_description_insert import router as product_description_insert_router
 
 router = APIRouter()
 router.include_router(pages_router)
@@ -38,6 +40,8 @@ router.include_router(product_keywords_router)
 router.include_router(product_serp_router)
 router.include_router(product_relevance_router)
 router.include_router(product_words_selection_router)
+router.include_router(product_description_router)
+router.include_router(product_description_insert_router)
 router.include_router(vilmed_router)
 router.include_router(xmlriver_router)
 router.include_router(relevance_analyzer_router)

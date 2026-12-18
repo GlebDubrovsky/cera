@@ -38,6 +38,22 @@ def fetch_table_urls(connection, table: str) -> list[str]:
     return [str(row[0]).strip() for row in rows if row[0] and str(row[0]).strip()]
 
 
+def fetch_unparsed_product_urls(connection, table: str) -> list[str]:
+    """Возвращает URL товаров, для которых ещё не собран ``product_id``.
+
+    Сценарий «Получение данных со страницы» обрабатывает только строки с
+    пустым ``product_id``, чтобы повторный прогон не перезаписывал данные
+    уже обработанных товаров.
+    """
+    rows = connection.execute(
+        text(
+            f'SELECT url FROM "{table}" '
+            "WHERE COALESCE(TRIM(product_id), '') = ''"
+        ),
+    ).fetchall()
+    return [str(row[0]).strip() for row in rows if row[0] and str(row[0]).strip()]
+
+
 def update_url_status(connection, table: str, url: str, status: int) -> int:
     """Обновляет ``status_url`` для URL и возвращает число обновлённых строк."""
     result = connection.execute(
@@ -111,14 +127,13 @@ RELEVANCE_METRIC_COLUMNS = ('score_before', 'reach_before', 'density_before')
 def fetch_serp_candidates(connection, table: str) -> list[tuple[str, str]]:
     """Возвращает пары ``(url, keyword)`` товаров без SERP-URL.
 
-    Отбираются товары с пустым ``description``, непустым ``keyword`` и пустыми
-    ``comp_yandex``/``comp_google``, чтобы собрать для них выдачу конкурентов.
+    Отбираются товары с непустым ``keyword`` и пустыми ``comp_yandex``/
+    ``comp_google``, чтобы собрать для них выдачу конкурентов.
     """
     rows = connection.execute(
         text(
             f'SELECT url, keyword FROM "{table}" '
-            "WHERE COALESCE(TRIM(description), '') = '' "
-            "AND COALESCE(TRIM(keyword), '') <> '' "
+            "WHERE COALESCE(TRIM(keyword), '') <> '' "
             'AND comp_yandex IS NULL AND comp_google IS NULL '
             'ORDER BY url'
         ),
@@ -147,7 +162,7 @@ def update_serp_urls(connection, table: str, url: str, results: Mapping[str, lis
 
 
 def fetch_relevance_candidates(connection, table: str) -> list[Mapping[str, object]]:
-    """Возвращает строки товаров без описания и важных слов, но с SERP-URL.
+    """Возвращает строки товаров без важных слов, но с SERP-URL.
 
     Выборка по ключу ``url`` вместе с ``keyword``, ``comp_yandex`` и ``comp_google``,
     чтобы сценарий рассчитал метрики конкурентного покрытия.
@@ -155,8 +170,7 @@ def fetch_relevance_candidates(connection, table: str) -> list[Mapping[str, obje
     return connection.execute(
         text(
             f'SELECT url, keyword, comp_yandex, comp_google FROM "{table}" '
-            "WHERE COALESCE(TRIM(description), '') = '' "
-            "AND COALESCE(TRIM(important_words), '') = '' "
+            "WHERE COALESCE(TRIM(important_words), '') = '' "
             'AND (comp_yandex IS NOT NULL OR comp_google IS NOT NULL) ORDER BY url'
         ),
     ).mappings().all()
@@ -201,5 +215,60 @@ def update_selected_words(connection, table: str, url: str, words: list[str]) ->
     result = connection.execute(
         text(f'UPDATE "{table}" SET select_imp_words = :words WHERE url = :url'),
         {'words': json.dumps(words, ensure_ascii=False), 'url': url},
+    )
+    return int(result.rowcount or 0)
+
+
+def fetch_description_candidates(connection, table: str) -> list[Mapping[str, object]]:
+    """Возвращает строки товаров, готовых к генерации описания.
+
+    Отбираются товары со статусом ``description_status = 'target'``, непустым
+    ``select_imp_words`` и пустым ``new_description``. Для промпта нужны ссылка,
+    название, комплектация, характеристики и выбранные слова.
+    """
+    return connection.execute(
+        text(
+            f'SELECT url, product_name, package, specifications, select_imp_words '
+            f'FROM "{table}" '
+            "WHERE description_status = 'target' "
+            "AND COALESCE(TRIM(select_imp_words), '') <> '' "
+            "AND COALESCE(TRIM(new_description), '') = '' ORDER BY url"
+        ),
+    ).mappings().all()
+
+
+def update_description(connection, table: str, url: str, html: str) -> int:
+    """Записывает сгенерированный HTML-описание в ``new_description`` по ``url``."""
+    result = connection.execute(
+        text(f'UPDATE "{table}" SET new_description = :html WHERE url = :url'),
+        {'html': html, 'url': url},
+    )
+    return int(result.rowcount or 0)
+
+
+def fetch_insert_candidates(connection, table: str) -> list[Mapping[str, object]]:
+    """Возвращает строки товаров, готовых к вставке описания в админку.
+
+    Отбираются товары со статусом ``description_status = 'target'``, непустым
+    ``new_description`` и заданным ``product_id``. Для вставки нужны URL записи,
+    идентификатор товара и готовый HTML.
+    """
+    return connection.execute(
+        text(
+            f'SELECT url, product_id, new_description FROM "{table}" '
+            "WHERE description_status = 'target' "
+            "AND COALESCE(TRIM(new_description), '') <> '' "
+            "AND product_id IS NOT NULL AND product_id <> '' ORDER BY url"
+        ),
+    ).mappings().all()
+
+
+def update_description_status(
+    connection, table: str, url: str, status: str = 'updated',
+) -> int:
+    """Записывает новый ``description_status`` по ``url`` и возвращает счётчик."""
+    result = connection.execute(
+        text(f'UPDATE "{table}" SET description_status = :status WHERE url = :url'),
+        {'status': status, 'url': url},
     )
     return int(result.rowcount or 0)
