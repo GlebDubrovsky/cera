@@ -13,6 +13,7 @@ import threading
 from collections.abc import Callable, Mapping
 
 from config.config import SITE_CONFIGS
+from modules.openai_api import CompletionOptions
 from scenarios.product_anons_maker import ProductAnonsResult, run_product_anons_maker
 
 ALMAMED_SITE_CONFIG: Mapping[str, str] = SITE_CONFIGS['almamed']
@@ -28,6 +29,7 @@ def run_almamed_product_anons_maker(
     temperature: float | None = None,
     max_tokens: int | None = None,
     provider_id: str | None = None,
+    completion: CompletionOptions | None = None,
     stop_event: threading.Event | None = None,
     progress_callback: Callable[..., None] | None = None,
 ) -> ProductAnonsResult:
@@ -42,6 +44,7 @@ def run_almamed_product_anons_maker(
         temperature=temperature,
         max_tokens=max_tokens,
         provider_id=provider_id,
+        completion=completion,
         site_config=ALMAMED_SITE_CONFIG,
         stop_event=stop_event,
         progress_callback=progress_callback,

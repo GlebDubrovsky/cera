@@ -12,6 +12,7 @@ import threading
 from collections.abc import Callable, Mapping
 
 from config.config import SITE_CONFIGS
+from modules.openai_api import CompletionOptions
 from scenarios.category_text_maker import CategoryTextResult, run_category_text_maker
 
 LORSHOP_CATEGORY_TEXT_SITE_CONFIG: Mapping[str, str] = SITE_CONFIGS['lorshop']
@@ -27,6 +28,7 @@ def run_lorshop_category_text_maker(
     temperature: float | None = None,
     max_tokens: int | None = None,
     provider_id: str | None = None,
+    completion: CompletionOptions | None = None,
     stop_event: threading.Event | None = None,
     progress_callback: Callable[..., None] | None = None,
 ) -> CategoryTextResult:
@@ -41,6 +43,7 @@ def run_lorshop_category_text_maker(
         temperature=temperature,
         max_tokens=max_tokens,
         provider_id=provider_id,
+        completion=completion,
         site_config=LORSHOP_CATEGORY_TEXT_SITE_CONFIG,
         stop_event=stop_event,
         progress_callback=progress_callback,

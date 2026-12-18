@@ -79,7 +79,7 @@ class ProductKeywordsTests(unittest.TestCase):
     def test_generates_and_saves_keywords(self) -> None:
         with patch('scenarios.product_keywords.product_keywords.site_database_engine', return_value=FakeEngine()), \
              patch('scenarios.product_keywords.product_keywords.fetch_products_without_keyword', return_value=PAIRS), \
-             patch('scenarios.product_keywords.product_keywords.chat_completion_with_retries', return_value=VALID_ANSWER), \
+             patch('modules.openai_api.completion_options.chat_completion_with_retries', return_value=VALID_ANSWER), \
              patch('scenarios.product_keywords.product_keywords.update_keyword', return_value=1) as update_mock:
             result = run_product_keywords(site_config=SITE_CONFIG)
 
@@ -99,7 +99,7 @@ class ProductKeywordsTests(unittest.TestCase):
         )
         with patch('scenarios.product_keywords.product_keywords.site_database_engine', return_value=FakeEngine()), \
              patch('scenarios.product_keywords.product_keywords.fetch_products_without_keyword', return_value=PAIRS[:1]), \
-             patch('scenarios.product_keywords.product_keywords.chat_completion_with_retries', return_value=answer), \
+             patch('modules.openai_api.completion_options.chat_completion_with_retries', return_value=answer), \
              patch('scenarios.product_keywords.product_keywords.update_keyword', return_value=1) as update_mock:
             result = run_product_keywords(site_config=SITE_CONFIG)
 

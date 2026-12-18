@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from modules.openai_api import CompletionOptions, completion_from_parts
 from scenarios.almamed import run_almamed_category_text_maker
 from scenarios.lorshop import run_lorshop_category_text_maker
 from scenarios.gnkmed import run_gnkmed_category_text_maker
@@ -37,17 +38,14 @@ def _job_id(site: str) -> str:
 
 
 def _run_category_text_job(runner: Callable[..., object], category_url: str, key_phrase: str,
-                           search_engine: str, location_code: int, provider_model: str,
-                           temperature: float, max_tokens: int, request_id: str, *,
+                           search_engine: str, location_code: int, completion: CompletionOptions,
+                           request_id: str, *,
                            stop_event: threading.Event,
                            progress_callback: Callable[..., None]) -> None:
-    provider_id, separator, model = provider_model.partition('|')
-    if not separator or not provider_id or not model:
-        raise ValueError('Выбери поставщика и модель OpenAI API.')
     try:
         result = runner(
             category_url, key_phrase, search_engine=search_engine, location_code=location_code,
-            provider_id=provider_id, model=model, temperature=temperature, max_tokens=max_tokens,
+            completion=completion,
             stop_event=stop_event, progress_callback=progress_callback,
         )
     except CategoryTextMakerStopped:
@@ -84,6 +82,8 @@ async def submit_category_text_maker(
     provider_model: str = Form(''),
     temperature: float = Form(0.7),
     max_tokens: int = Form(4096),
+    max_attempts: int = Form(3),
+    timeout_seconds: float = Form(300),
     log_id: str = Form(''),
 ) -> dict[str, object]:
     runner = SITE_RUNNERS.get(site)
@@ -95,9 +95,14 @@ async def submit_category_text_maker(
         key_phrase = str(key_phrase).strip()
         if not category_url or not key_phrase:
             raise ValueError('Укажи URL категории и ключевую фразу.')
-        provider_id, separator, model = provider_model.partition('|')
-        if not separator or not provider_id or not model:
-            raise ValueError('Выбери поставщика и модель OpenAI API.')
+        completion = completion_from_parts(
+            'category_text_maker',
+            provider_model=provider_model or None,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            max_attempts=max_attempts,
+            timeout_seconds=timeout_seconds,
+        )
     except (ValueError, TypeError, AttributeError) as error:
         raise HTTPException(400, str(error) or 'Некорректные входные данные.') from None
 
@@ -107,8 +112,8 @@ async def submit_category_text_maker(
     request_id = str(uuid.uuid4())
     started = manager.start(
         _job_id(site), run_with_log_capture, normalized_log_id, _run_category_text_job,
-        runner, category_url, key_phrase, search_engine, location_code, provider_model,
-        temperature, max_tokens, request_id,
+        runner, category_url, key_phrase, search_engine, location_code, completion,
+        request_id,
     )
     if not started:
         raise HTTPException(409, 'Заполнение основного текста уже выполняется или останавливается.')

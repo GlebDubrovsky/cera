@@ -11,6 +11,7 @@ import pandas as pd
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from modules.openai_api import CompletionOptions, completion_from_parts
 from scenarios.canvas_structure import CanvasStructureStopped, run_canvas_structure
 from shared.log_stream import run_with_log_capture
 from shared.temp_storage import manage_temp_dir
@@ -26,6 +27,7 @@ _result_lock = threading.Lock()
 def _run_canvas_structure_job(
     urls: list[str],
     request_id: str,
+    completion: CompletionOptions | None,
     *,
     stop_event: threading.Event,
     progress_callback,
@@ -33,6 +35,7 @@ def _run_canvas_structure_job(
     try:
         result = run_canvas_structure(
             urls,
+            completion=completion,
             stop_event=stop_event,
             progress_callback=progress_callback,
         )
@@ -76,14 +79,27 @@ async def submit_canvas_structure(
     request: Request,
     urls_text: str = Form(''),
     log_id: str = Form(''),
+    provider_model: str = Form(''),
+    temperature: float = Form(0.1),
+    max_tokens: int = Form(2000),
+    max_attempts: int = Form(3),
+    timeout_seconds: float = Form(300),
 ) -> dict[str, object]:
     urls = [line.strip() for line in urls_text.splitlines() if line.strip()]
     if not urls:
         raise HTTPException(400, 'Укажи хотя бы одну ссылку.')
     try:
         normalized_log_id = str(uuid.UUID(log_id))
-    except (ValueError, TypeError, AttributeError):
-        raise HTTPException(400, 'Не удалось подготовить поток логов.') from None
+        completion = completion_from_parts(
+            'canvas_structure',
+            provider_model=provider_model or None,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            max_attempts=max_attempts,
+            timeout_seconds=timeout_seconds,
+        )
+    except (ValueError, TypeError, AttributeError) as error:
+        raise HTTPException(400, str(error) or 'Некорректные входные данные.') from None
 
     manager = getattr(request.app.state, 'job_manager', None)
     if manager is None:
@@ -96,6 +112,7 @@ async def submit_canvas_structure(
         _run_canvas_structure_job,
         urls,
         request_id,
+        completion,
     )
     if not started:
         raise HTTPException(409, 'Построение структуры canvas уже выполняется или останавливается.')

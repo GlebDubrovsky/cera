@@ -53,7 +53,7 @@ class ProductWordsSelectionTests(unittest.TestCase):
 
         with patch('scenarios.product_words_selection.product_words_selection.site_database_engine', return_value=FakeEngine()), \
              patch('scenarios.product_words_selection.product_words_selection.fetch_words_selection_candidates', return_value=candidates), \
-             patch('scenarios.product_words_selection.product_words_selection.chat_completion_with_retries', return_value='слово1, слово2'), \
+             patch('modules.openai_api.completion_options.chat_completion_with_retries', return_value='слово1, слово2'), \
              patch('scenarios.product_words_selection.product_words_selection.update_selected_words', return_value=1) as update_mock:
             result = run_product_words_selection(site_config=SITE_CONFIG)
 

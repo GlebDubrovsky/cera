@@ -51,16 +51,16 @@ class CanvasStructureTests(unittest.TestCase):
         ])
 
         def retry_with_mock(messages: object, **options: object) -> str:
+            options.setdefault('initial_delay_seconds', 0)
             return chat_completion_with_retries(
                 messages,  # type: ignore[arg-type]
                 completion_runner=completion_runner,
-                initial_delay_seconds=0,
                 **options,
             )  # type: ignore[return-value]
 
         with patch.object(scenario, 'capture_page_screenshot_base64', return_value='data:image/png;base64,AAAA'), \
                 patch.object(scenario, 'load_prompt_template', return_value='найди хлебные крошки'), \
-                patch.object(scenario, 'chat_completion_with_retries', side_effect=retry_with_mock), \
+                patch('modules.openai_api.completion_options.chat_completion_with_retries', side_effect=retry_with_mock), \
                 patch.object(scenario, '_sleep_between_iterations'), \
                 redirect_stdout(StringIO()):
             result = scenario.run_canvas_structure(

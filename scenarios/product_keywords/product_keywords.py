@@ -15,14 +15,13 @@
 
 from __future__ import annotations
 
-import os
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from bs4 import BeautifulSoup
 
-from modules.openai_api import chat_completion_with_retries
+from modules.openai_api import CompletionOptions, get_completion_preset
 from modules.openai_api.retry import OpenAIRequestCancelledError
 from shared.parallel_tasks import iter_parallel_tasks
 from shared.prompt_templates import load_prompt_template, render_prompt_template
@@ -40,11 +39,6 @@ BATCH_SIZE = 15
 MIN_ITERATION_DELAY_SECONDS = 2
 MAX_WORKERS = 5
 DEFAULT_WORKERS = 5
-
-DEFAULT_PROVIDER_ID = os.getenv('PRODUCT_KEYWORDS_PROVIDER', 'deepseek').strip() or 'deepseek'
-DEFAULT_MODEL = os.getenv('PRODUCT_KEYWORDS_MODEL', 'deepseek-v4.1-flash').strip() or None
-DEFAULT_TEMPERATURE = 0.3
-DEFAULT_MAX_TOKENS = 30000
 
 
 class ProductKeywordsStopped(RuntimeError):
@@ -115,25 +109,17 @@ def _parse_keywords(fragment: str) -> dict[str, str]:
 def _completion(
     prompt: str,
     *,
-    provider_id: str | None,
-    model: str | None,
-    temperature: float | None,
-    max_tokens: int | None,
+    completion: CompletionOptions,
     response_validator: Callable[[str], str],
     stop_event: threading.Event | None,
 ) -> str:
     print(
-        f'[PRODUCT_KEYWORDS][COMPLETION][START] Вызов chat_completion_with_retries; '
+        f'[PRODUCT_KEYWORDS][COMPLETION][START] Вызов модели; '
         f'символов запроса: {len(prompt)}.', flush=True,
     )
     try:
-        result = chat_completion_with_retries(
+        result = completion.run(
             [{'role': 'user', 'content': prompt}],
-            model=model,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            provider_id=provider_id,
-            timeout_seconds=300,
             response_validator=response_validator,
             stop_event=stop_event,
         )
@@ -149,8 +135,8 @@ def _completion(
         )
         raise TypeError('Валидатор ответа должен возвращать строку.')
     print(
-        f'[PRODUCT_KEYWORDS][COMPLETION][SUCCESS] chat_completion_with_retries '
-        f'вернула {len(result)} символов.', flush=True,
+        f'[PRODUCT_KEYWORDS][COMPLETION][SUCCESS] Модель вернула '
+        f'{len(result)} символов.', flush=True,
     )
     return result
 
@@ -162,6 +148,7 @@ def run_product_keywords(
     model: str | None = None,
     temperature: float | None = None,
     max_tokens: int | None = None,
+    completion: CompletionOptions | None = None,
     worker_count: int = DEFAULT_WORKERS,
     stop_event: threading.Event | None = None,
     progress_callback: Callable[..., None] | None = None,
@@ -169,8 +156,10 @@ def run_product_keywords(
     """Генерирует ключевые фразы для товаров и записывает их в базу сайта.
 
     Публичный entry point, доступный и из кода, и через HTTP-адаптер.
-    Пачки товаров обрабатываются параллельно (до ``MAX_WORKERS`` потоков),
-    а запись фраз в базу выполняется последовательно в управляющем потоке.
+    Настройки нейросети передаются готовым ``completion`` или берутся из
+    пресета ``product_keywords``; отдельные параметры ``provider_id``, ``model``,
+    ``temperature`` и ``max_tokens`` переопределяют пресет для обратной
+    совместимости. Пачки обрабатываются параллельно (до ``MAX_WORKERS`` потоков).
     """
     print('[PRODUCT_KEYWORDS][START][SUCCESS] Запуск генерации ключевых фраз.', flush=True)
     report = progress_callback or (lambda **_: None)
@@ -179,6 +168,12 @@ def run_product_keywords(
         raise ValueError('Для генерации ключевых фраз требуется конфигурация сайта.')
     if not 1 <= worker_count <= MAX_WORKERS:
         raise ValueError(f'Количество потоков должно быть от 1 до {MAX_WORKERS}.')
+    completion = (completion or get_completion_preset('product_keywords')).merged(
+        provider_id=provider_id,
+        model=model,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
     cancellation = stop_event or threading.Event()
 
     products_table = str(site_config.get('products_table', 'products'))
@@ -237,10 +232,7 @@ def run_product_keywords(
             )
             answer = _completion(
                 prompt,
-                provider_id=provider_id or DEFAULT_PROVIDER_ID,
-                model=model or DEFAULT_MODEL,
-                temperature=temperature if temperature is not None else DEFAULT_TEMPERATURE,
-                max_tokens=max_tokens if max_tokens is not None else DEFAULT_MAX_TOKENS,
+                completion=completion,
                 response_validator=_extract_keywords,
                 stop_event=cancellation,
             )

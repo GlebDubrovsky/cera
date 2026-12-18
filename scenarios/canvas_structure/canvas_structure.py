@@ -8,7 +8,6 @@ Obsidian Canvas (JSON) и таблица ``Address / H1 / Breadcrumbs``.
 
 from __future__ import annotations
 
-import os
 import threading
 import time
 import uuid
@@ -19,9 +18,10 @@ from typing import Any
 from bs4 import BeautifulSoup
 
 from modules.openai_api import (
-    OpenAIInputError,
+    CompletionOptions,
     OpenAIConfigurationError,
-    chat_completion_with_retries,
+    OpenAIInputError,
+    get_completion_preset,
 )
 from modules.openai_api.retry import OpenAIRequestCancelledError
 from modules.site_tools.screenshot import capture_page_screenshot_base64
@@ -32,8 +32,6 @@ BREADCRUMBS_PROMPT = 'prompt_get_breadcrumbs.md'
 BREADCRUMBS_START = '<ul class="breadcrumbs">'
 BREADCRUMBS_END = '</ul>'
 MIN_ITERATION_DELAY_SECONDS = 2
-DEFAULT_PROVIDER_ID = os.getenv('CANVAS_VISION_PROVIDER', 'claude').strip() or 'claude'
-DEFAULT_MODEL = os.getenv('CANVAS_VISION_MODEL', '').strip() or None
 
 # Геометрия узлов Obsidian Canvas — совпадает с наработками generate_canvas.py.
 _CANVAS_WIDTH = 500
@@ -124,10 +122,7 @@ def _completion(
     prompt_text: str,
     data_url: str,
     *,
-    model: str | None,
-    temperature: float | None,
-    max_tokens: int | None,
-    provider_id: str | None,
+    completion: CompletionOptions,
     stop_event: threading.Event | None,
 ) -> str:
     print(
@@ -142,13 +137,8 @@ def _completion(
         ],
     }]
     try:
-        result = chat_completion_with_retries(
+        result = completion.run(
             messages,
-            model=model,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            provider_id=provider_id,
-            timeout_seconds=300,
             response_validator=_extract_breadcrumbs,
             stop_event=stop_event,
         )
@@ -218,22 +208,31 @@ def _build_text(pages: tuple[PageBreadcrumbs, ...]) -> str:
 def run_canvas_structure(
     urls: list[str],
     *,
-    provider_id: str = DEFAULT_PROVIDER_ID,
-    model: str | None = DEFAULT_MODEL,
-    temperature: float | None = 0.1,
-    max_tokens: int | None = 2000,
+    provider_id: str | None = None,
+    model: str | None = None,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+    completion: CompletionOptions | None = None,
     stop_event: threading.Event | None = None,
     progress_callback: Callable[..., None] | None = None,
 ) -> CanvasStructureResult:
     """Строит структуру сайта; доступна для прямого вызова из Python.
 
     Каждая ссылка обрабатывается отдельно: полный скриншот → base64 → vision-модель
-    → валидированный список хлебных крошек. Одна неудачная страница не прерывает
-    пакет, но если не удалось обработать ни одной, сценарий завершается ошибкой.
+    → валидированный список хлебных крошек. Настройки нейросети передаются готовым
+    ``completion`` или берутся из пресета ``canvas_structure``. Одна неудачная
+    страница не прерывает пакет, но если не удалось обработать ни одной, сценарий
+    завершается ошибкой.
     """
     print('[CANVAS_STRUCTURE][START][SUCCESS] Запуск построения структуры canvas.', flush=True)
     report = progress_callback or (lambda **_: None)
     _check_stop(stop_event, 'START')
+    completion = (completion or get_completion_preset('canvas_structure')).merged(
+        provider_id=provider_id,
+        model=model,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
 
     normalized_urls = [url.strip() for url in urls if isinstance(url, str) and url.strip()]
     if not normalized_urls:
@@ -256,8 +255,7 @@ def run_canvas_structure(
             data_url = capture_page_screenshot_base64(url)
             fragment = _completion(
                 prompt_text, data_url,
-                model=model, temperature=temperature, max_tokens=max_tokens,
-                provider_id=provider_id, stop_event=stop_event,
+                completion=completion, stop_event=stop_event,
             )
             breadcrumbs = _parse_breadcrumbs(fragment)
             pages.append(PageBreadcrumbs(

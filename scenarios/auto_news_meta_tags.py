@@ -6,10 +6,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from modules.openai_api import (
+    CompletionOptions,
     OpenAIAPIError,
     OpenAIConfigurationError,
     OpenAIInputError,
-    chat_completion_with_retries,
+    get_completion_preset,
 )
 from shared.page_content import PageFetchError, PageInputError, fetch_page_content
 from shared.prompt_templates import PromptTemplateError, load_prompt_template, render_prompt_template
@@ -43,13 +44,19 @@ def _normalize_urls(urls: Sequence[str]) -> list[str]:
     return normalized
 
 
-def run_auto_news_meta_tags(urls: Sequence[str]) -> list[AutoNewsMetaTagsResult]:
+def run_auto_news_meta_tags(
+    urls: Sequence[str],
+    completion: CompletionOptions | None = None,
+) -> list[AutoNewsMetaTagsResult]:
     """Собирает новости, заполняет общий промпт и запрашивает метатеги у модели.
 
     Сценарий вызывается напрямую из Python или через адаптер интерфейса. Ошибка
     отдельной страницы не прекращает пакет; глобальная ошибка конфигурации API
     завершает запуск, поскольку дальнейшие запросы в той же конфигурации не помогут.
+    Настройки нейросети передаются готовым ``completion`` или берутся из пресета
+    ``auto_news_meta_tags``.
     """
+    completion = completion or get_completion_preset('auto_news_meta_tags')
     normalized_urls = _normalize_urls(urls)
     template = load_prompt_template(PROMPT_TEMPLATE_NAME)
     print(
@@ -67,7 +74,7 @@ def run_auto_news_meta_tags(urls: Sequence[str]) -> list[AutoNewsMetaTagsResult]
             prompt = render_prompt_template(template, {'title': page.title, 'content': page.content})
             # Повторяем запрос при временных сбоях или пустом ответе (до 3 попыток),
             # чтобы единичная сетевая ошибка не роняла обработку страницы.
-            answer = chat_completion_with_retries([{'role': 'user', 'content': prompt}])
+            answer = completion.run([{'role': 'user', 'content': prompt}])
             results.append(AutoNewsMetaTagsResult(url=url, title=title, answer=answer.strip(), error=''))
             print(f'[AUTO_NEWS][PAGE][SUCCESS] Страница {index}/{len(normalized_urls)} обработана.', flush=True)
         except OpenAIConfigurationError:

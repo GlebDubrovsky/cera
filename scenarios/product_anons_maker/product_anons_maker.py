@@ -12,7 +12,7 @@ from urllib.parse import urljoin, urlsplit
 from bs4 import BeautifulSoup
 
 from config.config import HEADERS, SITE_CONFIGS
-from modules.openai_api import chat_completion_with_retries
+from modules.openai_api import CompletionOptions, get_completion_preset
 from modules.openai_api.retry import OpenAIRequestCancelledError
 from modules.relevance_analyzer.export import build_tlp_main_forms
 from scenarios.product_anons_maker.get_product_id import get_product_id
@@ -46,22 +46,16 @@ class ProductAnonsResult:
     answer: str
 
 
-def _completion(prompt: str, *, model: str | None, temperature: float | None,
-                max_tokens: int | None, provider_id: str | None,
+def _completion(prompt: str, *, completion: CompletionOptions,
                 response_validator: Callable[[str], str] | None = None,
                 stop_event: threading.Event | None = None) -> str:
     print(
-        f'[PRODUCT_ANONS_MAKER][COMPLETION][START] Вызов chat_completion_with_retries; '
+        f'[PRODUCT_ANONS_MAKER][COMPLETION][START] Вызов модели; '
         f'символов запроса: {len(prompt)}.', flush=True,
     )
     try:
-        result = chat_completion_with_retries(
+        result = completion.run(
             [{'role': 'user', 'content': prompt}],
-            model=model,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            provider_id=provider_id,
-            timeout_seconds=300,
             response_validator=response_validator,
             stop_event=stop_event,
         )
@@ -75,7 +69,7 @@ def _completion(prompt: str, *, model: str | None, temperature: float | None,
         )
         raise TypeError('Валидатор ответа должен возвращать строку.')
     print(
-        f'[PRODUCT_ANONS_MAKER][COMPLETION][SUCCESS] chat_completion_with_retries вернула '
+        f'[PRODUCT_ANONS_MAKER][COMPLETION][SUCCESS] Модель вернула '
         f'{len(result)} символов.', flush=True,
     )
     return result
@@ -207,8 +201,7 @@ def _site_config(url: str) -> Mapping[str, str]:
     raise ValueError('Для домена сайта не задана конфигурация сценария.')
 
 
-def _ask(template_name: str, variables: Mapping[str, str], *, model: str | None,
-         temperature: float | None, max_tokens: int | None, provider_id: str | None,
+def _ask(template_name: str, variables: Mapping[str, str], *, completion: CompletionOptions,
          response_validator: Callable[[str], str] | None = None,
          stop_event: threading.Event | None = None) -> str:
     print(f'[PRODUCT_ANONS_MAKER][PROMPT][START] Загрузка шаблона {template_name}.', flush=True)
@@ -218,11 +211,11 @@ def _ask(template_name: str, variables: Mapping[str, str], *, model: str | None,
         f'символов запроса: {len(prompt)}.', flush=True,
     )
     print(
-        f'[PRODUCT_ANONS_MAKER][MODEL][START] _completion вызвана; поставщик={provider_id or "по умолчанию"}; '
-        f'модель={model or "по умолчанию"}.', flush=True,
+        f'[PRODUCT_ANONS_MAKER][MODEL][START] _completion вызвана; поставщик='
+        f'{completion.provider_id or "по умолчанию"}; '
+        f'модель={completion.model or "по умолчанию"}.', flush=True,
     )
-    answer = _completion(prompt, model=model, temperature=temperature,
-                         max_tokens=max_tokens, provider_id=provider_id,
+    answer = _completion(prompt, completion=completion,
                          response_validator=response_validator, stop_event=stop_event)
     print(
         f'[PRODUCT_ANONS_MAKER][MODEL][SUCCESS] _completion вернула проверенный текст: '
@@ -241,6 +234,7 @@ def run_product_anons_maker(
     temperature: float | None = None,
     max_tokens: int | None = None,
     provider_id: str | None = None,
+    completion: CompletionOptions | None = None,
     site_config: Mapping[str, str] | None = None,
     stop_event: threading.Event | None = None,
     progress_callback: Callable[..., None] | None = None,
@@ -249,11 +243,20 @@ def run_product_anons_maker(
 
     Универсальный движок не привязан к конкретному сайту: при вызове без
     ``site_config`` профиль подбирается по домену из ``SITE_CONFIGS``,
-    а проектный сценарий может передать готовый профиль явно.
+    а проектный сценарий может передать готовый профиль явно. Настройки
+    нейросети передаются готовым ``completion`` или берутся из пресета
+    ``product_anons_maker``; отдельные ``provider_id``/``model``/``temperature``/
+    ``max_tokens`` переопределяют пресет для обратной совместимости.
     """
     print('[PRODUCT_ANONS_MAKER][START][SUCCESS] Запуск сценария заполнения анонсов.', flush=True)
     report = progress_callback or (lambda **_: None)
     _check_stop(stop_event, 'START')
+    completion = (completion or get_completion_preset('product_anons_maker')).merged(
+        provider_id=provider_id,
+        model=model,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
     category_url = validate_public_url(category_url)
     if not key_phrase.strip():
         raise ValueError('Укажи ключевую фразу.')
@@ -330,7 +333,7 @@ def run_product_anons_maker(
     important_words = _ask(
         IMPORTANT_WORDS_PROMPT,
         {'category_name': category_name, 'words_list': ', '.join(words)},
-        model=model, temperature=temperature, max_tokens=max_tokens, provider_id=provider_id,
+        completion=completion,
         stop_event=stop_event,
     )
     print(
@@ -463,7 +466,7 @@ def run_product_anons_maker(
         answer = _ask(
             SPECIFICATIONS_PROMPT,
             {'product_name': product_name, 'product_id': product_id, 'product_html': product_content},
-            model=model, temperature=temperature, max_tokens=max_tokens, provider_id=provider_id,
+            completion=completion,
             response_validator=lambda text: _extract_specs_answer(text, product_name, product_id),
             stop_event=stop_event,
         )
@@ -491,7 +494,7 @@ def run_product_anons_maker(
     structure = _ask(
         STRUCTURE_PROMPT,
         {'category_name': category_name, 'products_list': '\n'.join(item['product_name'] for item in all_products.values())},
-        model=model, temperature=temperature, max_tokens=max_tokens, provider_id=provider_id,
+        completion=completion,
         stop_event=stop_event,
     )
     print(f'[PRODUCT_ANONS_MAKER][STRUCTURE][SUCCESS] _ask вернула структуру: {len(structure)} символов.', flush=True)
@@ -510,7 +513,7 @@ def run_product_anons_maker(
         FINAL_PROMPT,
         {'category_name': category_name, 'products_list': product_specs,
          'structure': structure, 'important_words': important_words},
-        model=model, temperature=temperature, max_tokens=max_tokens, provider_id=provider_id,
+        completion=completion,
         response_validator=lambda text: _validate_final_answer(text, empty_anonses),
         stop_event=stop_event,
     )

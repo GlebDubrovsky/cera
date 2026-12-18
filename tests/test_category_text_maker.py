@@ -36,10 +36,10 @@ class CategoryTextMakerTests(unittest.TestCase):
         ])
 
         def retry_with_mock(messages: object, **options: object) -> str:
+            options.setdefault('initial_delay_seconds', 0)
             return chat_completion_with_retries(
                 messages,  # type: ignore[arg-type]
                 completion_runner=completion_runner,
-                initial_delay_seconds=0,
                 **options,
             )  # type: ignore[return-value]
 
@@ -47,7 +47,7 @@ class CategoryTextMakerTests(unittest.TestCase):
                 patch.object(scenario, "load_prompt_template", side_effect=prompts.__getitem__), \
                 patch.object(scenario, "run_relevance_from_serp", return_value=object()), \
                 patch.object(scenario, "build_tlp_main_forms", return_value=[tlp_row]), \
-                patch.object(scenario, "chat_completion_with_retries", side_effect=retry_with_mock), \
+                patch('modules.openai_api.completion_options.chat_completion_with_retries', side_effect=retry_with_mock), \
                 patch.object(scenario, "_sleep_between_iterations"), \
                 redirect_stdout(StringIO()):
             result = scenario.run_category_text_maker(category_url, "ключевая фраза", location_code=213)

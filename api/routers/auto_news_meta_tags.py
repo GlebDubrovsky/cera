@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 
-from modules.openai_api import OpenAIConfigurationError
+from modules.openai_api import CompletionOptions, OpenAIConfigurationError, completion_from_parts
 from scenarios.auto_news_meta_tags import AutoNewsInputError, run_auto_news_meta_tags
 from shared.log_stream import run_with_log_capture
 from shared.prompt_templates import PromptTemplateError
@@ -36,9 +36,9 @@ def _safe_filename(title: str, index: int, used_names: set[str]) -> str:
     return candidate
 
 
-def _run_job(urls: list[str]) -> tuple[str | None, int, int]:
+def _run_job(urls: list[str], completion: CompletionOptions | None) -> tuple[str | None, int, int]:
     """Запускает сценарий и сохраняет успешные ответы как отдельные TXT в ZIP."""
-    results = run_auto_news_meta_tags(urls)
+    results = run_auto_news_meta_tags(urls, completion=completion)
     successful_results = [result for result in results if result.answer]
     failed_count = len(results) - len(successful_results)
     if not successful_results:
@@ -84,15 +84,29 @@ def _error_response(error: Exception) -> HTMLResponse:
 async def submit_auto_news_meta_tags(
     links_text: str = Form(''),
     log_id: str = Form(''),
+    provider_model: str = Form(''),
+    temperature: float = Form(0.7),
+    max_tokens: int = Form(4096),
+    max_attempts: int = Form(3),
+    timeout_seconds: float = Form(300),
 ) -> HTMLResponse:
     """Принимает URL из формы и вызывает независимый от HTTP код сценария."""
     urls = [line.strip() for line in links_text.splitlines() if line.strip()]
     try:
+        completion = completion_from_parts(
+            'auto_news_meta_tags',
+            provider_model=provider_model or None,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            max_attempts=max_attempts,
+            timeout_seconds=timeout_seconds,
+        )
         request_id, successful_count, failed_count = await asyncio.to_thread(
             run_with_log_capture,
             log_id,
             _run_job,
             urls,
+            completion,
         )
     except Exception as error:
         return _error_response(error)

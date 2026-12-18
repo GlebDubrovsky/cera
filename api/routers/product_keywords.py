@@ -9,6 +9,7 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, Form, HTTPException, Request
 
+from modules.openai_api import CompletionOptions, completion_from_parts
 from scenarios.lorshop import run_lorshop_product_keywords
 from scenarios.product_keywords import ProductKeywordsStopped
 from shared.log_stream import run_with_log_capture
@@ -31,12 +32,14 @@ def _run_product_keywords_job(
     runner: Callable[..., object],
     site: str,
     worker_count: int,
+    completion: CompletionOptions | None,
     *,
     stop_event: threading.Event,
     progress_callback: Callable[..., None],
 ) -> None:
     try:
         result = runner(
+            completion=completion,
             worker_count=worker_count,
             stop_event=stop_event,
             progress_callback=progress_callback,
@@ -61,6 +64,11 @@ async def submit_product_keywords(
     request: Request,
     log_id: str = Form(''),
     worker_count: int = Form(5),
+    provider_model: str = Form(''),
+    temperature: float = Form(0.3),
+    max_tokens: int = Form(30000),
+    max_attempts: int = Form(3),
+    timeout_seconds: float = Form(300),
 ) -> dict[str, object]:
     runner = SITE_RUNNERS.get(site)
     if runner is None:
@@ -69,8 +77,16 @@ async def submit_product_keywords(
         raise HTTPException(400, 'Количество потоков должно быть от 1 до 5.')
     try:
         normalized_log_id = str(uuid.UUID(log_id))
-    except (ValueError, TypeError, AttributeError):
-        raise HTTPException(400, 'Некорректные входные данные.') from None
+        completion = completion_from_parts(
+            'product_keywords',
+            provider_model=provider_model or None,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            max_attempts=max_attempts,
+            timeout_seconds=timeout_seconds,
+        )
+    except (ValueError, TypeError, AttributeError) as error:
+        raise HTTPException(400, str(error) or 'Некорректные входные данные.') from None
 
     manager = getattr(request.app.state, 'job_manager', None)
     if manager is None:
@@ -83,6 +99,7 @@ async def submit_product_keywords(
         runner,
         site,
         worker_count,
+        completion,
     )
     if not started:
         raise HTTPException(409, 'Генерация ключевых фраз уже выполняется или останавливается.')

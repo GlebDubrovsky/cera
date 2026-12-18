@@ -59,7 +59,7 @@ class AutoNewsScenarioTests(unittest.TestCase):
     def test_continues_after_page_failure_and_generates_for_remaining_url(self) -> None:
         page = PageContent(title='Новости GEELY', content='Описание новости')
         with patch('scenarios.auto_news_meta_tags.fetch_page_content', side_effect=[PageFetchError('blocked'), page]), \
-                patch('scenarios.auto_news_meta_tags.chat_completion_with_retries',
+                patch('modules.openai_api.completion_options.chat_completion_with_retries',
                       return_value='Description\n1. Текст\nKeywords\n1. слова') as completion, redirect_stdout(StringIO()):
             results = run_auto_news_meta_tags(['https://first.example/news', 'https://second.example/news'])
         self.assertEqual(len(results), 2)
@@ -77,7 +77,7 @@ class AutoNewsScenarioTests(unittest.TestCase):
     def test_stops_when_global_openai_configuration_is_missing(self) -> None:
         page = PageContent(title='News', content='Body')
         with patch('scenarios.auto_news_meta_tags.fetch_page_content', return_value=page), \
-                patch('scenarios.auto_news_meta_tags.chat_completion_with_retries',
+                patch('modules.openai_api.completion_options.chat_completion_with_retries',
                       side_effect=OpenAIConfigurationError('missing')), \
                 redirect_stdout(StringIO()):
             with self.assertRaises(OpenAIConfigurationError):
@@ -90,6 +90,8 @@ class AutoNewsRouterTests(unittest.IsolatedAsyncioTestCase):
         with patch('api.routers.auto_news_meta_tags.run_with_log_capture', return_value=(request_id, 2, 1)):
             response = await web.submit_auto_news_meta_tags(
                 links_text='https://one.example/\n\nhttps://two.example/', log_id='',
+                provider_model='provider|model', temperature=0.7, max_tokens=4096,
+                max_attempts=3, timeout_seconds=300,
             )
         body = response.body.decode()
         self.assertEqual(response.status_code, 200)
@@ -106,7 +108,7 @@ class AutoNewsRouterTests(unittest.IsolatedAsyncioTestCase):
                 patch('api.routers.auto_news_meta_tags.run_auto_news_meta_tags', return_value=results), \
                 patch('api.routers.auto_news_meta_tags.manage_temp_dir', return_value=directory), \
                 redirect_stdout(StringIO()):
-            request_id, success_count, failed_count = web._run_job(['https://example.com/'])
+            request_id, success_count, failed_count = web._run_job(['https://example.com/'], None)
             self.assertIsNotNone(request_id)
             self.assertEqual((success_count, failed_count), (2, 1))
             with zipfile.ZipFile(Path(directory) / 'result.zip') as archive:
