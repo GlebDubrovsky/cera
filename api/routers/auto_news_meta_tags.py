@@ -2,24 +2,26 @@
 
 from __future__ import annotations
 
-import asyncio
+import threading
 import uuid
 import zipfile
-from html import escape
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Form, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
+from fastapi.responses import FileResponse
 
-from modules.openai_api import CompletionOptions, OpenAIConfigurationError, completion_from_parts
-from scenarios.auto_news_meta_tags import AutoNewsInputError, run_auto_news_meta_tags
+from modules.openai_api import CompletionOptions, completion_from_parts
+from scenarios.auto_news_meta_tags import run_auto_news_meta_tags
 from shared.log_stream import run_with_log_capture
-from shared.prompt_templates import PromptTemplateError
 from shared.temp_storage import manage_temp_dir
 
 router = APIRouter()
 WORK_TYPE = 'auto_news_meta_tags'
+_JOB_ID = 'auto_news_meta_tags'
 MAX_FILENAME_LENGTH = 120
+
+_result_id: str | None = None
+_result_lock = threading.Lock()
 
 
 def _safe_filename(title: str, index: int, used_names: set[str]) -> str:
@@ -36,13 +38,31 @@ def _safe_filename(title: str, index: int, used_names: set[str]) -> str:
     return candidate
 
 
-def _run_job(urls: list[str], completion: CompletionOptions | None) -> tuple[str | None, int, int]:
+def _run_job(
+    urls: list[str],
+    completion: CompletionOptions | None,
+    *,
+    stop_event: threading.Event,
+    progress_callback,
+) -> None:
     """Запускает сценарий и сохраняет успешные ответы как отдельные TXT в ZIP."""
-    results = run_auto_news_meta_tags(urls, completion=completion)
+    global _result_id
+    results = run_auto_news_meta_tags(
+        urls,
+        completion=completion,
+        stop_event=stop_event,
+        progress_callback=progress_callback,
+    )
+    with _result_lock:
+        _result_id = None
+    if stop_event.is_set():
+        print('[AUTO_NEWS][JOB][STOPPED] Обработка остановлена; архив не создаётся.', flush=True)
+        return
     successful_results = [result for result in results if result.answer]
     failed_count = len(results) - len(successful_results)
     if not successful_results:
-        return None, 0, failed_count
+        print(f'[AUTO_NEWS][JOB][FAILURE] Успешных ответов нет; ошибок: {failed_count}.', flush=True)
+        return
 
     request_id = str(uuid.uuid4())
     temp_dir = manage_temp_dir(request_id, 'create', WORK_TYPE)
@@ -61,27 +81,17 @@ def _run_job(urls: list[str], completion: CompletionOptions | None) -> tuple[str
             for file_path in text_files:
                 archive.write(file_path, arcname=file_path.name)
         print(f'[AUTO_NEWS][EXPORT][SUCCESS] Подготовлено текстовых файлов: {len(text_files)}.', flush=True)
-        return request_id, len(successful_results), failed_count
     except Exception:
         manage_temp_dir(request_id, 'delete', WORK_TYPE)
         print('[AUTO_NEWS][EXPORT][FAILURE] Не удалось подготовить архив результатов.', flush=True)
         raise
+    with _result_lock:
+        _result_id = request_id
 
 
-def _error_response(error: Exception) -> HTMLResponse:
-    if isinstance(error, AutoNewsInputError):
-        message, status_code = str(error), 400
-    elif isinstance(error, OpenAIConfigurationError):
-        message, status_code = 'OpenAI API не настроен на сервере.', 503
-    elif isinstance(error, PromptTemplateError):
-        message, status_code = 'Не удалось загрузить или заполнить шаблон промпта.', 500
-    else:
-        message, status_code = 'Не удалось выполнить сценарий. Проверь журнал этапов.', 500
-    return HTMLResponse(f'<div class="alert alert-danger" role="alert">{escape(message)}</div>', status_code=status_code)
-
-
-@router.post('/auto-landings/meta-tags-news', response_class=HTMLResponse)
+@router.post('/auto-landings/meta-tags-news/start')
 async def submit_auto_news_meta_tags(
+    request: Request,
     links_text: str = Form(''),
     log_id: str = Form(''),
     provider_model: str = Form(''),
@@ -89,10 +99,13 @@ async def submit_auto_news_meta_tags(
     max_tokens: int = Form(4096),
     max_attempts: int = Form(3),
     timeout_seconds: float = Form(300),
-) -> HTMLResponse:
-    """Принимает URL из формы и вызывает независимый от HTTP код сценария."""
+) -> dict[str, object]:
+    """Принимает URL из формы и запускает сценарий в фоновой задаче."""
     urls = [line.strip() for line in links_text.splitlines() if line.strip()]
+    if not urls:
+        raise HTTPException(400, 'Укажи хотя бы одну ссылку на новость.')
     try:
+        normalized_log_id = str(uuid.UUID(log_id))
         completion = completion_from_parts(
             'auto_news_meta_tags',
             provider_model=provider_model or None,
@@ -101,28 +114,44 @@ async def submit_auto_news_meta_tags(
             max_attempts=max_attempts,
             timeout_seconds=timeout_seconds,
         )
-        request_id, successful_count, failed_count = await asyncio.to_thread(
-            run_with_log_capture,
-            log_id,
-            _run_job,
-            urls,
-            completion,
-        )
-    except Exception as error:
-        return _error_response(error)
+    except (ValueError, TypeError, AttributeError) as error:
+        raise HTTPException(400, str(error) or 'Некорректные входные данные.') from None
 
-    if not request_id:
-        return HTMLResponse(
-            '<div class="alert alert-danger" role="alert">Не удалось обработать ни одной страницы. Проверь журнал этапов.</div>',
-            status_code=502,
-        )
-    partial_message = f' Ошибок: {failed_count}.' if failed_count else ''
-    return HTMLResponse(
-        '<div class="alert alert-success d-flex align-items-center flex-wrap gap-2" role="alert">'
-        f'<span>Готово: {successful_count} файлов.{escape(partial_message)}</span>'
-        f'<a href="/download/auto-landings/meta-tags-news/{request_id}" class="btn btn-sm btn-success" download>'
-        'Скачать TXT-файлы (ZIP)</a></div>'
+    manager = getattr(request.app.state, 'job_manager', None)
+    if manager is None:
+        raise HTTPException(503, 'Менеджер фоновых задач недоступен.')
+    global _result_id
+    with _result_lock:
+        _result_id = None
+    started = manager.start(
+        _JOB_ID,
+        run_with_log_capture,
+        normalized_log_id,
+        _run_job,
+        urls,
+        completion,
     )
+    if not started:
+        raise HTTPException(409, 'Обработка мета-тегов уже выполняется или останавливается.')
+    return {'started': True, **manager.get_status(_JOB_ID)}
+
+
+@router.post('/auto-landings/meta-tags-news/stop')
+async def stop_auto_news_meta_tags(request: Request) -> dict[str, object]:
+    manager = getattr(request.app.state, 'job_manager', None)
+    if manager is None:
+        raise HTTPException(503, 'Менеджер фоновых задач недоступен.')
+    return {'stop_requested': manager.stop(_JOB_ID), **manager.get_status(_JOB_ID)}
+
+
+@router.get('/auto-landings/meta-tags-news/status')
+async def auto_news_meta_tags_status(request: Request) -> dict[str, object]:
+    manager = getattr(request.app.state, 'job_manager', None)
+    if manager is None:
+        raise HTTPException(503, 'Менеджер фоновых задач недоступен.')
+    with _result_lock:
+        result_id = _result_id
+    return {**manager.get_status(_JOB_ID), 'result_id': result_id}
 
 
 @router.get('/download/auto-landings/meta-tags-news/{request_id}')

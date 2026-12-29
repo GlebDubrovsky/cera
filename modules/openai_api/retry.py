@@ -22,6 +22,34 @@ class OpenAIRequestCancelledError(RuntimeError):
     """Запрос остановлен между отдельными попытками обращения к API."""
 
 
+def _extract_message_text(message: Any) -> str:
+    """Достаёт текст ответа из ``message``, поддерживая разные формы ``content``.
+
+    Провайдеры могут вернуть ``content`` как строку (стандарт OpenAI), как
+    список блоков ``{type: 'text', text: ...}`` (Anthropic-стиль) или положить
+    финальный текст в ``reasoning_content`` для reasoning-моделей. Возвращает
+    пустую строку, если ни одна из форм не дала текста.
+    """
+    if not isinstance(message, Mapping):
+        return ''
+    content = message.get('content')
+    if isinstance(content, str) and content.strip():
+        return content.strip()
+    if isinstance(content, list):
+        parts = [
+            block['text'].strip()
+            for block in content
+            if isinstance(block, Mapping) and block.get('type') == 'text'
+            and isinstance(block.get('text'), str) and block['text'].strip()
+        ]
+        if parts:
+            return ' '.join(parts).strip()
+    reasoning = message.get('reasoning_content')
+    if isinstance(reasoning, str) and reasoning.strip():
+        return reasoning.strip()
+    return ''
+
+
 def chat_completion_with_retries(
     messages: Sequence[Mapping[str, object]],
     *,
@@ -77,10 +105,10 @@ def chat_completion_with_retries(
             response = completion_runner(messages, **attempt_options)
             choices = response.get('choices')
             message = choices[0].get('message') if isinstance(choices, list) and choices else None
-            content = message.get('content') if isinstance(message, Mapping) else None
-            if not isinstance(content, str) or not content.strip():
+            content = _extract_message_text(message)
+            if not content:
                 raise ValueError('Модель вернула пустой или некорректный текстовый ответ.')
-            result = response_validator(content.strip()) if response_validator else content.strip()
+            result = response_validator(content) if response_validator else content
             print(
                 f'[OPENAI_RETRY][ATTEMPT][SUCCESS] Попытка {attempt}/{max_attempts}.',
                 flush=True,

@@ -85,18 +85,25 @@ class AutoNewsScenarioTests(unittest.TestCase):
 
 
 class AutoNewsRouterTests(unittest.IsolatedAsyncioTestCase):
-    async def test_submit_returns_download_link_and_partial_failure_count(self) -> None:
-        request_id = '123e4567-e89b-12d3-a456-426614174000'
-        with patch('api.routers.auto_news_meta_tags.run_with_log_capture', return_value=(request_id, 2, 1)):
+    async def test_submit_starts_job_with_completion_settings(self) -> None:
+        manager = Mock()
+        manager.start.return_value = True
+        manager.get_status.return_value = {'job_id': 'auto_news_meta_tags', 'status': 'running'}
+        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(job_manager=manager)))
+        with patch('api.routers.auto_news_meta_tags.completion_from_parts', return_value=Mock()) as make_completion:
             response = await web.submit_auto_news_meta_tags(
-                links_text='https://one.example/\n\nhttps://two.example/', log_id='',
-                provider_model='provider|model', temperature=0.7, max_tokens=4096,
-                max_attempts=3, timeout_seconds=300,
+                request,
+                links_text='https://one.example/\n\nhttps://two.example/',
+                log_id='123e4567-e89b-12d3-a456-426614174000',
+                provider_model='provider|model',
+                temperature=0.7,
+                max_tokens=4096,
+                max_attempts=3,
+                timeout_seconds=300,
             )
-        body = response.body.decode()
-        self.assertEqual(response.status_code, 200)
-        self.assertIn('/download/auto-landings/meta-tags-news/' + request_id, body)
-        self.assertIn('Ошибок: 1', body)
+        self.assertTrue(response['started'])
+        make_completion.assert_called_once()
+        manager.start.assert_called_once()
 
     async def test_job_creates_separate_text_entries_named_from_titles(self) -> None:
         results = [
@@ -104,13 +111,20 @@ class AutoNewsRouterTests(unittest.IsolatedAsyncioTestCase):
             SimpleNamespace(title='Новость / GEELY', answer='Ответ два'),
             SimpleNamespace(title='Без ответа', answer=''),
         ]
+        stop_event = Mock()
+        stop_event.is_set.return_value = False
         with tempfile.TemporaryDirectory() as directory, \
                 patch('api.routers.auto_news_meta_tags.run_auto_news_meta_tags', return_value=results), \
                 patch('api.routers.auto_news_meta_tags.manage_temp_dir', return_value=directory), \
                 redirect_stdout(StringIO()):
-            request_id, success_count, failed_count = web._run_job(['https://example.com/'], None)
+            web._run_job(
+                ['https://example.com/'],
+                None,
+                stop_event=stop_event,
+                progress_callback=Mock(),
+            )
+            request_id = web._result_id
             self.assertIsNotNone(request_id)
-            self.assertEqual((success_count, failed_count), (2, 1))
             with zipfile.ZipFile(Path(directory) / 'result.zip') as archive:
                 self.assertEqual(len(archive.namelist()), 2)
                 self.assertTrue(archive.namelist()[0].startswith('Новость _ GEELY'))
