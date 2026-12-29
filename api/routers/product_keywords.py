@@ -10,14 +10,18 @@ from dataclasses import asdict
 from fastapi import APIRouter, Form, HTTPException, Request
 
 from modules.openai_api import CompletionOptions, completion_from_parts
+from scenarios.gnkmed import run_gnkmed_product_keywords
 from scenarios.lorshop import run_lorshop_product_keywords
 from scenarios.product_keywords import ProductKeywordsStopped
+from scenarios.riester import run_riester_product_keywords
 from shared.log_stream import run_with_log_capture
 
 router = APIRouter()
 
 SITE_RUNNERS = {
     'lorshop': run_lorshop_product_keywords,
+    'gnkmed': run_gnkmed_product_keywords,
+    'riester': run_riester_product_keywords,
 }
 
 _summaries: dict[str, dict[str, int | str]] = {}

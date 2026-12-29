@@ -9,14 +9,18 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, Form, HTTPException, Request
 
+from scenarios.gnkmed import run_gnkmed_product_page_parser
 from scenarios.lorshop import run_lorshop_product_page_parser
 from scenarios.product_page_parser import ProductPageParserStopped
+from scenarios.riester import run_riester_product_page_parser
 from shared.log_stream import run_with_log_capture
 
 router = APIRouter()
 
 SITE_RUNNERS = {
     'lorshop': run_lorshop_product_page_parser,
+    'gnkmed': run_gnkmed_product_page_parser,
+    'riester': run_riester_product_page_parser,
 }
 
 _summaries: dict[str, dict[str, int | str]] = {}

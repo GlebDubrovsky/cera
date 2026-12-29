@@ -8,7 +8,7 @@
 ``save_success``/``save_error``: достаточно завершения перехода страницы.
 
 Движок не привязан к сайту: профиль (селекторы и шаблон страницы редактирования)
-передаётся через ``site_config``, а учётные данные берутся из окружения.
+передаётся через ``site_config``, а учётные данные — через ``credentials``.
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ from urllib.parse import quote
 
 from sqlalchemy import Engine
 
-from config.config import LORSHOP_AUTHORIZATION_PAGE, LORSHOP_LOGIN, LORSHOP_PASSWORD
 from shared.site_db import (
     fetch_insert_candidates,
     site_database_engine,
@@ -110,7 +109,13 @@ def click(driver: Any, element: Any) -> None:
         driver.execute_script('arguments[0].click();', element)
 
 
-def login(driver: Any, selectors: Mapping[str, str], timeout: int) -> None:
+def login(
+    driver: Any,
+    selectors: Mapping[str, str],
+    timeout: int,
+    username: str,
+    password_value: str,
+) -> None:
     """Авторизуется в админке, если на странице присутствует форма входа."""
     wait_for_page_ready(driver, timeout, stage='login_page_load')
     login_fields = driver.find_elements('css selector', selectors['input_login'])
@@ -124,10 +129,10 @@ def login(driver: Any, selectors: Mapping[str, str], timeout: int) -> None:
     )
     focus(driver, login_input)
     login_input.clear()
-    login_input.send_keys(LORSHOP_LOGIN)
+    login_input.send_keys(username)
     focus(driver, password)
     password.clear()
-    password.send_keys(LORSHOP_PASSWORD)
+    password.send_keys(password_value)
     submit = _wait_for_visible(
         driver, selectors['button_login'], timeout, stage='login_submit',
     )
@@ -165,6 +170,7 @@ def _insert_product(
 
 def run_product_description_insert(
     site_config: Mapping[str, object] | None = None,
+    credentials: Mapping[str, str] | None = None,
     *,
     stop_event: threading.Event | None = None,
     progress_callback: Callable[..., None] | None = None,
@@ -174,18 +180,22 @@ def run_product_description_insert(
 ) -> dict[str, int | str]:
     """Вставляет готовые описания во все подходящие товары.
 
-    Публичный entry point, доступный и из кода, и через HTTP-адаптер. Учётные
-    данные читаются из окружения (``LORSHOP_AUTHORIZATION_PAGE``, ``LORSHOP_LOGIN``,
-    ``LORSHOP_PASSWORD``), а селекторы и шаблон страницы — из ``site_config``.
+    Публичный entry point, доступный и из кода, и через HTTP-адаптер. Селекторы
+    и шаблон страницы берутся из ``site_config``, а учётные данные — из
+    ``credentials`` (``authorization_page``, ``login``, ``password``).
     """
     print('[PRODUCT_DESCRIPTION_INSERT][START][SUCCESS] Запуск вставки описаний.', flush=True)
     report = progress_callback or (lambda **_: None)
     if site_config is None:
         raise ValueError('Для вставки описания требуется конфигурация сайта.')
-    if not LORSHOP_LOGIN or not LORSHOP_PASSWORD:
-        raise RuntimeError('Не заданы LORSHOP_LOGIN и LORSHOP_PASSWORD в окружении.')
-    if not LORSHOP_AUTHORIZATION_PAGE:
-        raise RuntimeError('Не задана LORSHOP_AUTHORIZATION_PAGE в окружении.')
+    credentials = credentials or {}
+    username = str(credentials.get('login', '') or '').strip()
+    password_value = str(credentials.get('password', '') or '')
+    authorization_page = str(credentials.get('authorization_page', '') or '').strip()
+    if not username or not password_value:
+        raise RuntimeError('Не заданы login и password в credentials.')
+    if not authorization_page:
+        raise RuntimeError('Не задана authorization_page в credentials.')
 
     cancellation = stop_event or threading.Event()
     selectors: Mapping[str, str] = {
@@ -236,8 +246,8 @@ def run_product_description_insert(
 
         driver = driver_factory()
         try:
-            driver.get(LORSHOP_AUTHORIZATION_PAGE)
-            login(driver, selectors, wait_timeout_seconds)
+            driver.get(authorization_page)
+            login(driver, selectors, wait_timeout_seconds, username, password_value)
             for index, product in enumerate(products, start=1):
                 if cancellation.is_set():
                     break

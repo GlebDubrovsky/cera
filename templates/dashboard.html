@@ -590,18 +590,119 @@
                 <div class="tab-content" id="auto-landings-tab-content">
                     <div class="tab-pane fade show active" id="auto-news-meta-tags-pane" role="tabpanel"
                         aria-labelledby="auto-news-meta-tags-tab" tabindex="0">
-                        <p class="text-muted">Вставь ссылки на новости, по одной на строку (до 50 ссылок). Для каждой успешной страницы будет создан отдельный TXT-файл с ответом модели.</p>
-                        <form hx-post="/auto-landings/meta-tags-news" hx-target="#auto-news-meta-tags-result"
-                            hx-swap="innerHTML" hx-indicator="#auto-news-meta-tags-loader">
-                            <label class="form-label" for="auto-news-meta-tags-links">Ссылки на новости</label>
-                            <textarea class="form-control mb-3" id="auto-news-meta-tags-links" name="links_text"
-                                rows="8" placeholder="https://example.com/news/article" required></textarea>
-                            <button class="btn btn-primary" type="submit">Запустить
-                                <span id="auto-news-meta-tags-loader" class="htmx-indicator spinner-border spinner-border-sm ms-2"
-                                    role="status" aria-label="Выполняется"></span>
-                            </button>
+                        <div class="alert alert-primary">
+                            Вставь ссылки на новости по одной на строку (до 50). Для каждой успешной страницы
+                            создаётся отдельный TXT-файл с ответом модели; результат скачивается одним ZIP.
+                        </div>
+                        <form id="auto-news-meta-tags-form">
+                            <div class="mb-3">
+                                <label class="form-label" for="auto-news-meta-tags-links">Ссылки на новости</label>
+                                <textarea class="form-control" id="auto-news-meta-tags-links" name="links_text"
+                                    rows="8" placeholder="https://example.com/news/article"></textarea>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="auto-news-meta-tags-provider-model">Поставщик и модель</label>
+                                    <select class="form-select" id="auto-news-meta-tags-provider-model" name="provider_model" required></select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="auto-news-meta-tags-temperature">Температура</label>
+                                    <input class="form-control" type="number" step="0.1" min="0" max="2" id="auto-news-meta-tags-temperature" name="temperature" value="0.7">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="auto-news-meta-tags-max-tokens">Максимум токенов</label>
+                                    <input class="form-control" type="number" min="1" max="65536" id="auto-news-meta-tags-max-tokens" name="max_tokens" value="4096">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="auto-news-meta-tags-max-attempts">Попытки (1–10)</label>
+                                    <input class="form-control" type="number" min="1" max="10" id="auto-news-meta-tags-max-attempts" name="max_attempts" value="3">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="auto-news-meta-tags-timeout">Ожидание ответа (сек)</label>
+                                    <input class="form-control" type="number" min="1" max="600" id="auto-news-meta-tags-timeout" name="timeout_seconds" value="300">
+                                </div>
+                                <button class="btn btn-primary" id="auto-news-meta-tags-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="auto-news-meta-tags-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="auto-news-meta-tags-status" hidden>Ожидает запуска</span>
+                            </div>
                         </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс обработки новостей"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="auto-news-meta-tags-progress-track" hidden>
+                            <div class="progress-bar" id="auto-news-meta-tags-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="auto-news-meta-tags-message" aria-live="polite"></div>
                         <div id="auto-news-meta-tags-result" class="mt-3" aria-live="polite"></div>
+                        <script>
+                            (() => {
+                                const loadProviderModels = (selectId) => {
+                                    const providerModel = document.getElementById(selectId);
+                                    if (!providerModel) return;
+                                    providerModel.disabled = true;
+                                    providerModel.replaceChildren(new Option('Загрузка моделей…', ''));
+                                    fetch('/api/openai/providers').then(async (response) => {
+                                        const providers = await response.json();
+                                        if (!response.ok) throw new Error('Не удалось загрузить поставщиков OpenAI API.');
+                                        providerModel.replaceChildren();
+                                        return Promise.all(providers.map(async (provider) => {
+                                            const modelsResponse = await fetch(`/api/openai/providers/${encodeURIComponent(provider.id)}/models`);
+                                            const models = await modelsResponse.json();
+                                            if (!modelsResponse.ok) throw new Error('Не удалось загрузить модели поставщика.');
+                                            const group = document.createElement('optgroup');
+                                            group.label = provider.name;
+                                            models.forEach((model) => {
+                                                const option = new Option(model.name || model.id, `${provider.id}|${model.id}`);
+                                                if (model.id === provider.default_model) option.selected = true;
+                                                group.append(option);
+                                            });
+                                            providerModel.append(group);
+                                        })).then(() => providers);
+                                    }).then((providers) => {
+                                        if (!providers.length) providerModel.replaceChildren(new Option('Нет настроенных поставщиков', ''));
+                                    }).catch(() => providerModel.replaceChildren(new Option('Не удалось загрузить поставщиков', '')))
+                                        .finally(() => { providerModel.disabled = false; });
+                                };
+                                loadProviderModels('auto-news-meta-tags-provider-model');
+                            })();
+                        </script>
+                        <script>
+                            window.createRunController({
+                                prefix: 'auto-news-meta-tags',
+                                startUrl: '/auto-landings/meta-tags-news/start',
+                                statusUrl: '/auto-landings/meta-tags-news/status',
+                                stopUrl: '/auto-landings/meta-tags-news/stop',
+                                validate: ({ get }) => {
+                                    if (!get('links').value.trim()) return 'Вставь хотя бы одну ссылку на новость.';
+                                    return null;
+                                },
+                                buildPayload: (logId) => {
+                                    const payload = new FormData(document.getElementById('auto-news-meta-tags-form'));
+                                    payload.set('log_id', logId);
+                                    return payload;
+                                },
+                                loadResult: (resultId, resultEl) => {
+                                    const box = document.createElement('div');
+                                    box.className = 'alert alert-success d-flex gap-2 align-items-center';
+                                    const label = document.createElement('span');
+                                    label.textContent = 'Мета-теги сформированы.';
+                                    const link = document.createElement('a');
+                                    link.href = `/download/auto-landings/meta-tags-news/${encodeURIComponent(resultId)}`;
+                                    link.className = 'btn btn-success btn-sm';
+                                    link.setAttribute('download', '');
+                                    link.textContent = 'Скачать TXT-файлы (ZIP)';
+                                    box.append(label, link);
+                                    resultEl.replaceChildren(box);
+                                },
+                                onStatusChange: (data, { active }) => {
+                                    document.getElementById('auto-news-meta-tags-stop').hidden = !active;
+                                    document.getElementById('auto-news-meta-tags-status').hidden = !active;
+                                    document.getElementById('auto-news-meta-tags-progress-track').hidden = !active;
+                                },
+                                queuedMessage: 'Запуск обработки новостей…',
+                                startErrorMessage: 'Не удалось запустить обработку новостей.',
+                                failureMessage: 'Не удалось обработать страницы. Проверь журнал этапов.',
+                                stopMessage: 'Запрошена остановка; текущая страница завершится перед ней.',
+                            });
+                        </script>
                     </div>
                 </div>
             </div>
@@ -1510,487 +1611,6 @@
                 </div>
             </div>
         </section>
-        <script>
-            window.createRunController({
-                prefix: 'lorshop-product-description-insert',
-                startUrl: '/lorshop/product-description-insert',
-                statusUrl: '/lorshop/product-description-insert/status',
-                stopUrl: '/lorshop/product-description-insert/stop',
-                buildSummary: (summary) => {
-                    if (!summary) return 'Вставка описаний завершена.';
-                    return `Готово. Обработано: ${summary.processed_count}; с ошибками: ${summary.error_count}`;
-                },
-                startupTimeoutMs: 15000,
-                recoverOnError: true,
-                showCounters: false,
-                onStatusChange: (data, { active }) => {
-                    document.getElementById('lorshop-product-description-insert-stop').hidden = !active;
-                    document.getElementById('lorshop-product-description-insert-status').hidden = !active;
-                    document.getElementById('lorshop-product-description-insert-progress-track').hidden = !active;
-                },
-                queuedMessage: 'Запуск вставки описаний…',
-                startErrorMessage: 'Не удалось запустить вставку описаний.',
-                failureMessage: 'Не удалось выполнить вставку описаний. Проверь журнал этапов.',
-                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
-            });
-        </script>
-        <script>
-            window.createRunController({
-                prefix: 'lorshop-link-manager',
-                startUrl: '/lorshop/link-manager',
-                statusUrl: '/lorshop/link-manager/status',
-                stopUrl: '/lorshop/link-manager/stop',
-                actions: [
-                    { buttonId: 'lorshop-link-manager-add', action: 'add', queuedMessage: 'Запуск добавления…' },
-                    { buttonId: 'lorshop-link-manager-remove', action: 'remove', queuedMessage: 'Запуск удаления…' },
-                ],
-                validate: ({ get }) => {
-                    const textarea = get('textarea');
-                    const fileInput = get('file');
-                    const hasText = textarea.value.trim().length > 0;
-                    const hasFile = fileInput.files && fileInput.files.length > 0;
-                    if (hasText === hasFile) return 'Укажи список ссылок в поле или загрузи XLSX-файл — не оба источника сразу.';
-                    return null;
-                },
-                buildPayload: (logId, action) => {
-                    const payload = new FormData(document.getElementById('lorshop-link-manager-form'));
-                    payload.set('action', action);
-                    payload.set('log_id', logId);
-                    return payload;
-                },
-                buildSummary: (summary) => {
-                    if (!summary) return 'Обработка ссылок завершена.';
-                    const lines = [];
-                    if (summary.action === 'add') {
-                        lines.push(`Добавлено категорий: ${summary.categories_added}`);
-                        lines.push(`Добавлено товаров: ${summary.products_added}`);
-                        lines.push(`Уже были в базе: ${summary.categories_skipped + summary.products_skipped}`);
-                        lines.push(`Недоступных ссылок: ${summary.broken}`);
-                    } else {
-                        lines.push(`Удалено категорий: ${summary.categories_removed}`);
-                        lines.push(`Удалено товаров: ${summary.products_removed}`);
-                        lines.push(`Не найдено в базе: ${summary.categories_not_found + summary.products_not_found}`);
-                    }
-                    lines.push(`Неклассифицировано: ${summary.unclassified}`);
-                    lines.push(`Всего: ${summary.total}`);
-                    return `Готово. ${lines.join(' · ')}`;
-                },
-                startupTimeoutMs: 15000,
-                recoverOnError: true,
-                showCounters: false,
-                onStatusChange: (data, { active }) => {
-                    document.getElementById('lorshop-link-manager-stop').hidden = !active;
-                    document.getElementById('lorshop-link-manager-status').hidden = !active;
-                    document.getElementById('lorshop-link-manager-progress-track').hidden = !active;
-                },
-                startErrorMessage: 'Не удалось запустить обработку ссылок.',
-                failureMessage: 'Не удалось выполнить обработку ссылок. Проверь журнал этапов.',
-                stopMessage: 'Запрошена остановка; текущая ссылка завершится перед ней.',
-            });
-        </script>
-        <script>
-            window.createRunController({
-                prefix: 'lorshop-link-checker',
-                startUrl: '/lorshop/link-checker',
-                statusUrl: '/lorshop/link-checker/status',
-                stopUrl: '/lorshop/link-checker/stop',
-                buildSummary: (summary) => {
-                    if (!summary) return 'Проверка ссылок завершена.';
-                    return `Готово. Проверено: ${summary.total}; рабочих: ${summary.working}; битых: ${summary.broken}` +
-                        ` · Нерабочих категорий: ${summary.categories_broken}; товаров: ${summary.products_broken}`;
-                },
-                startupTimeoutMs: 15000,
-                recoverOnError: true,
-                showCounters: false,
-                onStatusChange: (data, { active }) => {
-                    document.getElementById('lorshop-link-checker-stop').hidden = !active;
-                    document.getElementById('lorshop-link-checker-status').hidden = !active;
-                    document.getElementById('lorshop-link-checker-progress-track').hidden = !active;
-                },
-                queuedMessage: 'Запуск проверки…',
-                startErrorMessage: 'Не удалось запустить проверку ссылок.',
-                failureMessage: 'Не удалось выполнить проверку ссылок. Проверь журнал этапов.',
-                stopMessage: 'Запрошена остановка; текущая ссылка завершится перед ней.',
-            });
-        </script>
-        <script>
-            window.createRunController({
-                prefix: 'lorshop-product-page-parser',
-                startUrl: '/lorshop/product-page-parser',
-                statusUrl: '/lorshop/product-page-parser/status',
-                stopUrl: '/lorshop/product-page-parser/stop',
-                buildSummary: (summary) => {
-                    if (!summary) return 'Получение данных завершено.';
-                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; с ошибками: ${summary.failed}`;
-                },
-                startupTimeoutMs: 15000,
-                recoverOnError: true,
-                showCounters: false,
-                onStatusChange: (data, { active }) => {
-                    document.getElementById('lorshop-product-page-parser-stop').hidden = !active;
-                    document.getElementById('lorshop-product-page-parser-status').hidden = !active;
-                    document.getElementById('lorshop-product-page-parser-progress-track').hidden = !active;
-                },
-                queuedMessage: 'Запуск сбора данных…',
-                startErrorMessage: 'Не удалось запустить получение данных.',
-                failureMessage: 'Не удалось выполнить получение данных. Проверь журнал этапов.',
-                stopMessage: 'Запрошена остановка; текущая страница завершится перед ней.',
-            });
-        </script>
-        <script>
-            window.createRunController({
-                prefix: 'lorshop-product-keywords',
-                startUrl: '/lorshop/product-keywords',
-                statusUrl: '/lorshop/product-keywords/status',
-                stopUrl: '/lorshop/product-keywords/stop',
-                buildPayload: (logId) => {
-                    const payload = new FormData(document.getElementById('lorshop-product-keywords-form'));
-                    payload.set('worker_count', document.getElementById('lorshop-product-keywords-workers').value);
-                    payload.set('log_id', logId);
-                    return payload;
-                },
-                buildSummary: (summary) => {
-                    if (!summary) return 'Генерация ключевых фраз завершена.';
-                    return `Готово. Товаров: ${summary.total}; пачек: ${summary.batches}; записано фраз: ${summary.saved}; с ошибками: ${summary.failed}`;
-                },
-                startupTimeoutMs: 15000,
-                recoverOnError: true,
-                showCounters: false,
-                onStatusChange: (data, { active }) => {
-                    document.getElementById('lorshop-product-keywords-stop').hidden = !active;
-                    document.getElementById('lorshop-product-keywords-status').hidden = !active;
-                    document.getElementById('lorshop-product-keywords-progress-track').hidden = !active;
-                },
-                queuedMessage: 'Запуск генерации ключевых фраз…',
-                startErrorMessage: 'Не удалось запустить генерацию ключевых фраз.',
-                failureMessage: 'Не удалось выполнить генерацию ключевых фраз. Проверь журнал этапов.',
-                stopMessage: 'Запрошена остановка; текущая пачка завершится перед ней.',
-            });
-        </script>
-        <script>
-            window.createRunController({
-                prefix: 'lorshop-product-serp',
-                startUrl: '/lorshop/product-serp',
-                statusUrl: '/lorshop/product-serp/status',
-                stopUrl: '/lorshop/product-serp/stop',
-                buildPayload: (logId) => {
-                    const payload = new FormData(document.getElementById('lorshop-product-serp-form'));
-                    payload.set('worker_count', document.getElementById('lorshop-product-serp-workers').value);
-                    payload.set('log_id', logId);
-                    return payload;
-                },
-                buildSummary: (summary) => {
-                    if (!summary) return 'Сбор SERP завершён.';
-                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
-                },
-                startupTimeoutMs: 15000,
-                recoverOnError: true,
-                showCounters: false,
-                onStatusChange: (data, { active }) => {
-                    document.getElementById('lorshop-product-serp-stop').hidden = !active;
-                    document.getElementById('lorshop-product-serp-status').hidden = !active;
-                    document.getElementById('lorshop-product-serp-progress-track').hidden = !active;
-                },
-                queuedMessage: 'Запуск сбора SERP…',
-                startErrorMessage: 'Не удалось запустить сбор SERP.',
-                failureMessage: 'Не удалось выполнить сбор SERP. Проверь журнал этапов.',
-                stopMessage: 'Запрошена остановка; текущий поиск завершится перед ней.',
-            });
-        </script>
-        <script>
-            window.createRunController({
-                prefix: 'lorshop-product-relevance',
-                startUrl: '/lorshop/product-relevance',
-                statusUrl: '/lorshop/product-relevance/status',
-                stopUrl: '/lorshop/product-relevance/stop',
-                buildPayload: (logId) => {
-                    const payload = new FormData(document.getElementById('lorshop-product-relevance-form'));
-                    payload.set('worker_count', document.getElementById('lorshop-product-relevance-workers').value);
-                    payload.set('log_id', logId);
-                    return payload;
-                },
-                buildSummary: (summary) => {
-                    if (!summary) return 'Расчёт релевантности завершён.';
-                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; важных слов: ${summary.words_found}; ошибок: ${summary.failed}`;
-                },
-                startupTimeoutMs: 15000,
-                recoverOnError: true,
-                showCounters: false,
-                onStatusChange: (data, { active }) => {
-                    document.getElementById('lorshop-product-relevance-stop').hidden = !active;
-                    document.getElementById('lorshop-product-relevance-status').hidden = !active;
-                    document.getElementById('lorshop-product-relevance-progress-track').hidden = !active;
-                },
-                queuedMessage: 'Запуск расчёта релевантности…',
-                startErrorMessage: 'Не удалось запустить расчёт релевантности.',
-                failureMessage: 'Не удалось выполнить расчёт релевантности. Проверь журнал этапов.',
-                stopMessage: 'Запрошена остановка; текущий анализ завершится перед ней.',
-            });
-        </script>
-        <script>
-            (() => {
-                const loadProviderModels = (selectId) => {
-                    const providerModel = document.getElementById(selectId);
-                    if (!providerModel) return;
-                    providerModel.disabled = true;
-                    providerModel.replaceChildren(new Option('Загрузка моделей…', ''));
-                    fetch('/api/openai/providers').then(async (response) => {
-                        const providers = await response.json();
-                        if (!response.ok) throw new Error('Не удалось загрузить поставщиков OpenAI API.');
-                        providerModel.replaceChildren();
-                        return Promise.all(providers.map(async (provider) => {
-                            const modelsResponse = await fetch(`/api/openai/providers/${encodeURIComponent(provider.id)}/models`);
-                            const models = await modelsResponse.json();
-                            if (!modelsResponse.ok) throw new Error('Не удалось загрузить модели поставщика.');
-                            const group = document.createElement('optgroup');
-                            group.label = provider.name;
-                            models.forEach((model) => {
-                                const option = new Option(model.name || model.id, `${provider.id}|${model.id}`);
-                                if (model.id === provider.default_model) option.selected = true;
-                                group.append(option);
-                            });
-                            providerModel.append(group);
-                        })).then(() => providers);
-                    }).then((providers) => {
-                        if (!providers.length) providerModel.replaceChildren(new Option('Нет настроенных поставщиков', ''));
-                    }).catch(() => providerModel.replaceChildren(new Option('Не удалось загрузить поставщиков', '')))
-                        .finally(() => { providerModel.disabled = false; });
-                };
-                loadProviderModels('lorshop-product-keywords-provider-model');
-                loadProviderModels('lorshop-product-words-selection-provider-model');
-                loadProviderModels('lorshop-product-description-provider-model');
-            })();
-        </script>
-        <script>
-            window.createRunController({
-                prefix: 'lorshop-product-words-selection',
-                startUrl: '/lorshop/product-words-selection',
-                statusUrl: '/lorshop/product-words-selection/status',
-                stopUrl: '/lorshop/product-words-selection/stop',
-                buildPayload: (logId) => {
-                    const payload = new FormData(document.getElementById('lorshop-product-words-selection-form'));
-                    payload.set('worker_count', document.getElementById('lorshop-product-words-selection-workers').value);
-                    payload.set('log_id', logId);
-                    return payload;
-                },
-                buildSummary: (summary) => {
-                    if (!summary) return 'Отбор важных слов завершён.';
-                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
-                },
-                startupTimeoutMs: 15000,
-                recoverOnError: true,
-                showCounters: false,
-                onStatusChange: (data, { active }) => {
-                    document.getElementById('lorshop-product-words-selection-stop').hidden = !active;
-                    document.getElementById('lorshop-product-words-selection-status').hidden = !active;
-                    document.getElementById('lorshop-product-words-selection-progress-track').hidden = !active;
-                },
-                queuedMessage: 'Запуск отбора важных слов…',
-                startErrorMessage: 'Не удалось запустить отбор важных слов.',
-                failureMessage: 'Не удалось выполнить отбор важных слов. Проверь журнал этапов.',
-                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
-            });
-        </script>
-        <script>
-            window.createRunController({
-                prefix: 'lorshop-product-description',
-                startUrl: '/lorshop/product-description',
-                statusUrl: '/lorshop/product-description/status',
-                stopUrl: '/lorshop/product-description/stop',
-                buildPayload: (logId) => {
-                    const payload = new FormData(document.getElementById('lorshop-product-description-form'));
-                    payload.set('worker_count', document.getElementById('lorshop-product-description-workers').value);
-                    payload.set('log_id', logId);
-                    return payload;
-                },
-                buildSummary: (summary) => {
-                    if (!summary) return 'Генерация описаний завершена.';
-                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
-                },
-                startupTimeoutMs: 15000,
-                recoverOnError: true,
-                showCounters: false,
-                onStatusChange: (data, { active }) => {
-                    document.getElementById('lorshop-product-description-stop').hidden = !active;
-                    document.getElementById('lorshop-product-description-status').hidden = !active;
-                    document.getElementById('lorshop-product-description-progress-track').hidden = !active;
-                },
-                queuedMessage: 'Запуск генерации описаний…',
-                startErrorMessage: 'Не удалось запустить генерацию описаний.',
-                failureMessage: 'Не удалось выполнить генерацию описаний. Проверь журнал этапов.',
-                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
-            });
-        </script>
-        <script>
-            window.createRunController({
-                prefix: 'lorshop-product-anons',
-                startUrl: '/lorshop/product-anons-maker',
-                statusUrl: '/lorshop/product-anons-maker/status',
-                stopUrl: '/lorshop/product-anons-maker/stop',
-                loaderId: 'lorshop-product-anons-loader',
-                startupTimeoutMs: 15000,
-                recoverOnError: true,
-                showCounters: false,
-                onStatusChange: (data, { active }) => {
-                    document.getElementById('lorshop-product-anons-stop').hidden = !active;
-                    document.getElementById('lorshop-product-anons-status').hidden = !active;
-                    document.getElementById('lorshop-product-anons-progress-track').hidden = !active;
-                },
-                loadResult: (resultId, resultEl) => {
-                    const alert = document.createElement('div');
-                    alert.className = 'alert alert-success d-flex align-items-center flex-wrap gap-2';
-                    alert.setAttribute('role', 'alert');
-                    const text = document.createElement('span');
-                    text.textContent = 'Анонсы подготовлены.';
-                    const link = document.createElement('a');
-                    link.href = `/download/lorshop/product-anons-maker/${encodeURIComponent(resultId)}`;
-                    link.className = 'btn btn-sm btn-success';
-                    link.download = '';
-                    link.textContent = 'Скачать TXT';
-                    alert.append(text, link);
-                    resultEl.replaceChildren(alert);
-                },
-                queuedMessage: 'Запуск сценария…',
-                startErrorMessage: 'Не удалось запустить заполнение анонсов.',
-                failureMessage: 'Не удалось выполнить сценарий. Проверь журнал этапов.',
-                stopMessage: 'Запрошена остановка; текущий этап завершится перед ней.',
-            });
-        </script>
-        <script>
-            (() => {
-                const engine = document.getElementById('lorshop-search-engine');
-                const location = document.getElementById('lorshop-location');
-                const providerModel = document.getElementById('lorshop-provider-model');
-                const loadLocations = async () => {
-                    const moduleId = engine.value === 'google' ? 'google_serp' : 'serp';
-                    location.disabled = true;
-                    location.replaceChildren(new Option('Загрузка регионов…', ''));
-                    try {
-                        const response = await fetch(`/api/xmlriver/options/${moduleId}`);
-                        if (!response.ok) throw new Error();
-                        const data = await response.json();
-                        location.replaceChildren();
-                        data.locations.forEach((item) => location.add(new Option(item.name, String(item.code))));
-                        const defaultLocation = data.fields.find((field) => field.kind === 'location')?.default;
-                        if (defaultLocation !== undefined) location.value = String(defaultLocation);
-                    } catch {
-                        location.replaceChildren(new Option('Не удалось загрузить регионы', ''));
-                    } finally {
-                        location.disabled = false;
-                    }
-                };
-                engine.addEventListener('change', loadLocations);
-                loadLocations();
-                providerModel.disabled = true;
-                providerModel.replaceChildren(new Option('Загрузка моделей…', ''));
-                fetch('/api/openai/providers').then(async (response) => {
-                    const providers = await response.json();
-                    if (!response.ok) throw new Error('Не удалось загрузить поставщиков OpenAI API.');
-                    providerModel.replaceChildren();
-                    return Promise.all(providers.map(async (provider) => {
-                        const modelsResponse = await fetch(`/api/openai/providers/${encodeURIComponent(provider.id)}/models`);
-                        const models = await modelsResponse.json();
-                        if (!modelsResponse.ok) throw new Error('Не удалось загрузить модели поставщика.');
-                        const group = document.createElement('optgroup');
-                        group.label = provider.name;
-                        models.forEach((model) => {
-                            const option = new Option(model.name || model.id, `${provider.id}|${model.id}`);
-                            if (model.id === provider.default_model) option.selected = true;
-                            group.append(option);
-                        });
-                        providerModel.append(group);
-                    })).then(() => providers);
-                }).then((providers) => {
-                    if (!providers.length) providerModel.replaceChildren(new Option('Нет настроенных поставщиков', ''));
-                }).catch(() => providerModel.replaceChildren(new Option('Не удалось загрузить поставщиков', '')))
-                    .finally(() => { providerModel.disabled = false; });
-            })();
-        </script>
-        <script>
-            window.createRunController({
-                prefix: 'lorshop-ct',
-                startUrl: '/lorshop/category-text-maker',
-                statusUrl: '/lorshop/category-text-maker/status',
-                stopUrl: '/lorshop/category-text-maker/stop',
-                startupTimeoutMs: 15000,
-                recoverOnError: true,
-                showCounters: false,
-                onStatusChange: (data, { active }) => {
-                    document.getElementById('lorshop-ct-stop').hidden = !active;
-                    document.getElementById('lorshop-ct-status').hidden = !active;
-                    document.getElementById('lorshop-ct-progress-track').hidden = !active;
-                },
-                loadResult: (resultId, resultEl) => {
-                    const alert = document.createElement('div');
-                    alert.className = 'alert alert-success d-flex align-items-center flex-wrap gap-2';
-                    alert.setAttribute('role', 'alert');
-                    const text = document.createElement('span');
-                    text.textContent = 'Основной текст подготовлен.';
-                    const link = document.createElement('a');
-                    link.href = `/download/lorshop/category-text-maker/${encodeURIComponent(resultId)}`;
-                    link.className = 'btn btn-sm btn-success';
-                    link.download = '';
-                    link.textContent = 'Скачать TXT';
-                    alert.append(text, link);
-                    resultEl.replaceChildren(alert);
-                },
-                queuedMessage: 'Запуск сценария…',
-                startErrorMessage: 'Не удалось запустить заполнение основного текста.',
-                failureMessage: 'Не удалось выполнить сценарий. Проверь журнал этапов.',
-                stopMessage: 'Запрошена остановка; текущий этап завершится перед ней.',
-            });
-        </script>
-        <script>
-            (() => {
-                const engine = document.getElementById('lorshop-ct-search-engine');
-                const location = document.getElementById('lorshop-ct-location');
-                const providerModel = document.getElementById('lorshop-ct-provider-model');
-                const loadLocations = async () => {
-                    const moduleId = engine.value === 'google' ? 'google_serp' : 'serp';
-                    location.disabled = true;
-                    location.replaceChildren(new Option('Загрузка регионов…', ''));
-                    try {
-                        const response = await fetch(`/api/xmlriver/options/${moduleId}`);
-                        if (!response.ok) throw new Error();
-                        const data = await response.json();
-                        location.replaceChildren();
-                        data.locations.forEach((item) => location.add(new Option(item.name, String(item.code))));
-                        const defaultLocation = data.fields.find((field) => field.kind === 'location')?.default;
-                        if (defaultLocation !== undefined) location.value = String(defaultLocation);
-                    } catch {
-                        location.replaceChildren(new Option('Не удалось загрузить регионы', ''));
-                    } finally {
-                        location.disabled = false;
-                    }
-                };
-                engine.addEventListener('change', loadLocations);
-                loadLocations();
-                providerModel.disabled = true;
-                providerModel.replaceChildren(new Option('Загрузка моделей…', ''));
-                fetch('/api/openai/providers').then(async (response) => {
-                    const providers = await response.json();
-                    if (!response.ok) throw new Error('Не удалось загрузить поставщиков OpenAI API.');
-                    providerModel.replaceChildren();
-                    return Promise.all(providers.map(async (provider) => {
-                        const modelsResponse = await fetch(`/api/openai/providers/${encodeURIComponent(provider.id)}/models`);
-                        const models = await modelsResponse.json();
-                        if (!modelsResponse.ok) throw new Error('Не удалось загрузить модели поставщика.');
-                        const group = document.createElement('optgroup');
-                        group.label = provider.name;
-                        models.forEach((model) => {
-                            const option = new Option(model.name || model.id, `${provider.id}|${model.id}`);
-                            if (model.id === provider.default_model) option.selected = true;
-                            group.append(option);
-                        });
-                        providerModel.append(group);
-                    })).then(() => providers);
-                }).then((providers) => {
-                    if (!providers.length) providerModel.replaceChildren(new Option('Нет настроенных поставщиков', ''));
-                }).catch(() => providerModel.replaceChildren(new Option('Не удалось загрузить поставщиков', '')))
-                    .finally(() => { providerModel.disabled = false; });
-            })();
-        </script>
-
         <section class="card shadow-sm mt-4" aria-labelledby="gnkmed-title">
             <div class="card-header">
                 <h5 class="mb-0" id="gnkmed-title">GNKMED</h5>
@@ -2486,6 +2106,567 @@
                 startErrorMessage: 'Не удалось запустить проверку ссылок.',
                 failureMessage: 'Не удалось выполнить проверку ссылок. Проверь журнал этапов.',
                 stopMessage: 'Запрошена остановка; текущая ссылка завершится перед ней.',
+            });
+        </script>
+        <section class="card shadow-sm mt-4" aria-labelledby="gnkmed-descriptions-title">
+            <div class="card-header">
+                <h5 class="mb-0" id="gnkmed-descriptions-title">Заполнение описаний GNKMED</h5>
+            </div>
+            <div class="card-body">
+                <ul class="nav nav-tabs mb-3" id="gnkmed-descriptions-tabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="gnkmed-product-page-parser-tab" data-bs-toggle="tab"
+                            data-bs-target="#gnkmed-product-page-parser-pane" type="button" role="tab"
+                            aria-controls="gnkmed-product-page-parser-pane" aria-selected="true">Получение данных со страницы</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="gnkmed-product-keywords-tab" data-bs-toggle="tab"
+                            data-bs-target="#gnkmed-product-keywords-pane" type="button" role="tab"
+                            aria-controls="gnkmed-product-keywords-pane" aria-selected="false">Ключевая фраза</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="gnkmed-product-serp-tab" data-bs-toggle="tab"
+                            data-bs-target="#gnkmed-product-serp-pane" type="button" role="tab"
+                            aria-controls="gnkmed-product-serp-pane" aria-selected="false">Поиск serp</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="gnkmed-product-relevance-tab" data-bs-toggle="tab"
+                            data-bs-target="#gnkmed-product-relevance-pane" type="button" role="tab"
+                            aria-controls="gnkmed-product-relevance-pane" aria-selected="false">Стартовая релевантность</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="gnkmed-product-words-selection-tab" data-bs-toggle="tab"
+                            data-bs-target="#gnkmed-product-words-selection-pane" type="button" role="tab"
+                            aria-controls="gnkmed-product-words-selection-pane" aria-selected="false">Отбор важных слов</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="gnkmed-product-description-tab" data-bs-toggle="tab"
+                            data-bs-target="#gnkmed-product-description-pane" type="button" role="tab"
+                            aria-controls="gnkmed-product-description-pane" aria-selected="false">Генерация описания</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="gnkmed-product-description-insert-tab" data-bs-toggle="tab"
+                            data-bs-target="#gnkmed-product-description-insert-pane" type="button" role="tab"
+                            aria-controls="gnkmed-product-description-insert-pane" aria-selected="false">Вставка описания</button>
+                    </li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="gnkmed-product-page-parser-pane" role="tabpanel"
+                        aria-labelledby="gnkmed-product-page-parser-tab" tabindex="0">
+                        <form id="gnkmed-product-page-parser-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Загружает страницы товаров из базы и извлекает данные карточки по селекторам проекта.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары с пустым <code>product_id</code> в таблице <code>gnkmed_products</code> — страница ещё не разбиралась.</li>
+                                    <li><strong>Что изменяет:</strong> записывает <code>product_id</code>, <code>product_name</code>, <code>article</code>, <code>price</code>, <code>description</code>, <code>specifications</code>, <code>package</code> и <code>recommended</code> в те же строки таблицы.</li>
+                                    <li><strong>Перезапись:</strong> не перезаписывает — обрабатываются только товары с пустым <code>product_id</code>; уже разобранные пропускаются.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button class="btn btn-primary" id="gnkmed-product-page-parser-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="gnkmed-product-page-parser-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="gnkmed-product-page-parser-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс получения данных со страниц"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="gnkmed-product-page-parser-progress-track" hidden>
+                            <div class="progress-bar" id="gnkmed-product-page-parser-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="gnkmed-product-page-parser-message" aria-live="polite"></div>
+                        <div id="gnkmed-product-page-parser-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="gnkmed-product-keywords-pane" role="tabpanel"
+                        aria-labelledby="gnkmed-product-keywords-tab" tabindex="0">
+                        <form id="gnkmed-product-keywords-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Генерирует ключевую фразу для каждого товара по его названию (пачками по 15).</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары со <code>status_url = 200</code>, пустым <code>keyword</code> и заполненным <code>product_id</code>.</li>
+                                    <li><strong>Что изменяет:</strong> записывает сгенерированную фразу в столбец <code>keyword</code>.</li>
+                                    <li><strong>Перезапись:</strong> заполняет только пустой <code>keyword</code>; уже заполненные фразы не перезаписываются.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-keywords-workers">Потоки (1–5)</label>
+                                    <select class="form-select" id="gnkmed-product-keywords-workers" aria-label="Количество потоков генерации ключевых фраз">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-keywords-provider-model">Поставщик и модель</label>
+                                    <select class="form-select" id="gnkmed-product-keywords-provider-model" name="provider_model" required></select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-keywords-temperature">Температура</label>
+                                    <input class="form-control" type="number" step="0.1" min="0" max="2" id="gnkmed-product-keywords-temperature" name="temperature" value="0.3">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-keywords-max-tokens">Максимум токенов</label>
+                                    <input class="form-control" type="number" min="1" max="65536" id="gnkmed-product-keywords-max-tokens" name="max_tokens" value="30000">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-keywords-max-attempts">Попытки (1–10)</label>
+                                    <input class="form-control" type="number" min="1" max="10" id="gnkmed-product-keywords-max-attempts" name="max_attempts" value="3">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-keywords-timeout">Ожидание ответа (сек)</label>
+                                    <input class="form-control" type="number" min="1" max="600" id="gnkmed-product-keywords-timeout" name="timeout_seconds" value="300">
+                                </div>
+                                <button class="btn btn-primary" id="gnkmed-product-keywords-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="gnkmed-product-keywords-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="gnkmed-product-keywords-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс генерации ключевых фраз"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="gnkmed-product-keywords-progress-track" hidden>
+                            <div class="progress-bar" id="gnkmed-product-keywords-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="gnkmed-product-keywords-message" aria-live="polite"></div>
+                        <div id="gnkmed-product-keywords-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="gnkmed-product-serp-pane" role="tabpanel"
+                        aria-labelledby="gnkmed-product-serp-tab" tabindex="0">
+                        <form id="gnkmed-product-serp-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Собирает выдачу конкурентов из Yandex (до 5 попыток), Google — как резерв.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары с заполненным <code>keyword</code> и пустыми (NULL) <code>comp_yandex</code> и <code>comp_google</code>.</li>
+                                    <li><strong>Что изменяет:</strong> записывает URL конкурентов в <code>comp_yandex</code> и <code>comp_google</code> (JSON-строки).</li>
+                                    <li><strong>Перезапись:</strong> заполняет только пустые (NULL) столбцы выдачи; существующие URL не перезаписываются.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-serp-workers">Потоки (1–10)</label>
+                                    <select class="form-select" id="gnkmed-product-serp-workers" aria-label="Количество потоков сбора SERP">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                        <option value="6">6</option>
+                                        <option value="7">7</option>
+                                        <option value="8">8</option>
+                                        <option value="9">9</option>
+                                        <option value="10">10</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-primary" id="gnkmed-product-serp-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="gnkmed-product-serp-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="gnkmed-product-serp-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс сбора SERP"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="gnkmed-product-serp-progress-track" hidden>
+                            <div class="progress-bar" id="gnkmed-product-serp-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="gnkmed-product-serp-message" aria-live="polite"></div>
+                        <div id="gnkmed-product-serp-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="gnkmed-product-relevance-pane" role="tabpanel"
+                        aria-labelledby="gnkmed-product-relevance-tab" tabindex="0">
+                        <form id="gnkmed-product-relevance-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Анализирует целевую страницу и конкурентов из SERP, рассчитывает метрики и важные слова.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары с пустым <code>important_words</code> и наличием URL в <code>comp_yandex</code> или <code>comp_google</code>.</li>
+                                    <li><strong>Что изменяет:</strong> записывает <code>score_before</code>, <code>reach_before</code>, <code>density_before</code> и <code>important_words</code>.</li>
+                                    <li><strong>Перезапись:</strong> обрабатывает только товары с пустым <code>important_words</code>; рассчитанные метрики не перезаписываются.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-relevance-workers">Потоки (1–5)</label>
+                                    <select class="form-select" id="gnkmed-product-relevance-workers" aria-label="Количество потоков анализа релевантности">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-primary" id="gnkmed-product-relevance-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="gnkmed-product-relevance-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="gnkmed-product-relevance-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс анализа релевантности"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="gnkmed-product-relevance-progress-track" hidden>
+                            <div class="progress-bar" id="gnkmed-product-relevance-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="gnkmed-product-relevance-message" aria-live="polite"></div>
+                        <div id="gnkmed-product-relevance-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="gnkmed-product-words-selection-pane" role="tabpanel"
+                        aria-labelledby="gnkmed-product-words-selection-tab" tabindex="0">
+                        <form id="gnkmed-product-words-selection-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Просит нейросеть отобрать подходящие слова из важных слов товара.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары с заполненным <code>important_words</code> и пустым <code>select_imp_words</code>.</li>
+                                    <li><strong>Что изменяет:</strong> записывает отобранные слова в <code>select_imp_words</code> (JSON-массив).</li>
+                                    <li><strong>Перезапись:</strong> заполняет только пустой <code>select_imp_words</code>; уже выбранные слова не перезаписываются.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-words-selection-workers">Потоки (1–5)</label>
+                                    <select class="form-select" id="gnkmed-product-words-selection-workers" aria-label="Количество потоков отбора важных слов">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-words-selection-provider-model">Поставщик и модель</label>
+                                    <select class="form-select" id="gnkmed-product-words-selection-provider-model" name="provider_model" required></select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-words-selection-temperature">Температура</label>
+                                    <input class="form-control" type="number" step="0.1" min="0" max="2" id="gnkmed-product-words-selection-temperature" name="temperature" value="0.1">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-words-selection-max-tokens">Максимум токенов</label>
+                                    <input class="form-control" type="number" min="1" max="65536" id="gnkmed-product-words-selection-max-tokens" name="max_tokens" value="32000">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-words-selection-max-attempts">Попытки (1–10)</label>
+                                    <input class="form-control" type="number" min="1" max="10" id="gnkmed-product-words-selection-max-attempts" name="max_attempts" value="3">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-words-selection-timeout">Ожидание ответа (сек)</label>
+                                    <input class="form-control" type="number" min="1" max="600" id="gnkmed-product-words-selection-timeout" name="timeout_seconds" value="300">
+                                </div>
+                                <button class="btn btn-primary" id="gnkmed-product-words-selection-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="gnkmed-product-words-selection-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="gnkmed-product-words-selection-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс отбора важных слов"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="gnkmed-product-words-selection-progress-track" hidden>
+                            <div class="progress-bar" id="gnkmed-product-words-selection-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="gnkmed-product-words-selection-message" aria-live="polite"></div>
+                        <div id="gnkmed-product-words-selection-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="gnkmed-product-description-pane" role="tabpanel"
+                        aria-labelledby="gnkmed-product-description-tab" tabindex="0">
+                        <form id="gnkmed-product-description-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Генерирует HTML-описание товара по отобранным важным словам.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары со <code>description_status = 'target'</code>, заполненным <code>select_imp_words</code> и пустым <code>new_description</code>.</li>
+                                    <li><strong>Что изменяет:</strong> записывает сгенерированный HTML в <code>new_description</code>.</li>
+                                    <li><strong>Перезапись:</strong> заполняет только пустой <code>new_description</code>; сгенерированное описание не перезаписывается.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-description-workers">Потоки (1–5)</label>
+                                    <select class="form-select" id="gnkmed-product-description-workers" aria-label="Количество потоков генерации описания">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-description-provider-model">Поставщик и модель</label>
+                                    <select class="form-select" id="gnkmed-product-description-provider-model" name="provider_model" required></select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-description-temperature">Температура</label>
+                                    <input class="form-control" type="number" step="0.1" min="0" max="2" id="gnkmed-product-description-temperature" name="temperature" value="0.1">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-description-max-tokens">Максимум токенов</label>
+                                    <input class="form-control" type="number" min="1" max="65536" id="gnkmed-product-description-max-tokens" name="max_tokens" value="32000">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-description-max-attempts">Попытки (1–10)</label>
+                                    <input class="form-control" type="number" min="1" max="10" id="gnkmed-product-description-max-attempts" name="max_attempts" value="3">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="gnkmed-product-description-timeout">Ожидание ответа (сек)</label>
+                                    <input class="form-control" type="number" min="1" max="600" id="gnkmed-product-description-timeout" name="timeout_seconds" value="300">
+                                </div>
+                                <button class="btn btn-primary" id="gnkmed-product-description-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="gnkmed-product-description-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="gnkmed-product-description-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс генерации описания"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="gnkmed-product-description-progress-track" hidden>
+                            <div class="progress-bar" id="gnkmed-product-description-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="gnkmed-product-description-message" aria-live="polite"></div>
+                        <div id="gnkmed-product-description-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="gnkmed-product-description-insert-pane" role="tabpanel"
+                        aria-labelledby="gnkmed-product-description-insert-tab" tabindex="0">
+                        <form id="gnkmed-product-description-insert-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Вставляет готовое описание на страницу товара в административной панели.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары со <code>description_status = 'target'</code> и заполненным <code>new_description</code>.</li>
+                                    <li><strong>Что изменяет:</strong> вставляет HTML из <code>new_description</code> в редактор товара и меняет <code>description_status</code> с <code>target</code> на <code>updated</code>.</li>
+                                    <li><strong>Перезапись:</strong> не перезаписывает уже вставленное — статус <code>updated</code> исключает товар из следующего прогона.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <button class="btn btn-primary" id="gnkmed-product-description-insert-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="gnkmed-product-description-insert-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="gnkmed-product-description-insert-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс вставки описания"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="gnkmed-product-description-insert-progress-track" hidden>
+                            <div class="progress-bar" id="gnkmed-product-description-insert-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="gnkmed-product-description-insert-message" aria-live="polite"></div>
+                        <div id="gnkmed-product-description-insert-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <script>
+            window.createRunController({
+                prefix: 'gnkmed-product-description-insert',
+                startUrl: '/gnkmed/product-description-insert',
+                statusUrl: '/gnkmed/product-description-insert/status',
+                stopUrl: '/gnkmed/product-description-insert/stop',
+                buildSummary: (summary) => {
+                    if (!summary) return 'Вставка описаний завершена.';
+                    return `Готово. Обработано: ${summary.processed_count}; с ошибками: ${summary.error_count}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('gnkmed-product-description-insert-stop').hidden = !active;
+                    document.getElementById('gnkmed-product-description-insert-status').hidden = !active;
+                    document.getElementById('gnkmed-product-description-insert-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск вставки описаний…',
+                startErrorMessage: 'Не удалось запустить вставку описаний.',
+                failureMessage: 'Не удалось выполнить вставку описаний. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'gnkmed-product-page-parser',
+                startUrl: '/gnkmed/product-page-parser',
+                statusUrl: '/gnkmed/product-page-parser/status',
+                stopUrl: '/gnkmed/product-page-parser/stop',
+                buildSummary: (summary) => {
+                    if (!summary) return 'Получение данных завершено.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; с ошибками: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('gnkmed-product-page-parser-stop').hidden = !active;
+                    document.getElementById('gnkmed-product-page-parser-status').hidden = !active;
+                    document.getElementById('gnkmed-product-page-parser-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск сбора данных…',
+                startErrorMessage: 'Не удалось запустить получение данных.',
+                failureMessage: 'Не удалось выполнить получение данных. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущая страница завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'gnkmed-product-keywords',
+                startUrl: '/gnkmed/product-keywords',
+                statusUrl: '/gnkmed/product-keywords/status',
+                stopUrl: '/gnkmed/product-keywords/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('gnkmed-product-keywords-form'));
+                    payload.set('worker_count', document.getElementById('gnkmed-product-keywords-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Генерация ключевых фраз завершена.';
+                    return `Готово. Товаров: ${summary.total}; пачек: ${summary.batches}; записано фраз: ${summary.saved}; с ошибками: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('gnkmed-product-keywords-stop').hidden = !active;
+                    document.getElementById('gnkmed-product-keywords-status').hidden = !active;
+                    document.getElementById('gnkmed-product-keywords-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск генерации ключевых фраз…',
+                startErrorMessage: 'Не удалось запустить генерацию ключевых фраз.',
+                failureMessage: 'Не удалось выполнить генерацию ключевых фраз. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущая пачка завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'gnkmed-product-serp',
+                startUrl: '/gnkmed/product-serp',
+                statusUrl: '/gnkmed/product-serp/status',
+                stopUrl: '/gnkmed/product-serp/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('gnkmed-product-serp-form'));
+                    payload.set('worker_count', document.getElementById('gnkmed-product-serp-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Сбор SERP завершён.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('gnkmed-product-serp-stop').hidden = !active;
+                    document.getElementById('gnkmed-product-serp-status').hidden = !active;
+                    document.getElementById('gnkmed-product-serp-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск сбора SERP…',
+                startErrorMessage: 'Не удалось запустить сбор SERP.',
+                failureMessage: 'Не удалось выполнить сбор SERP. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий поиск завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'gnkmed-product-relevance',
+                startUrl: '/gnkmed/product-relevance',
+                statusUrl: '/gnkmed/product-relevance/status',
+                stopUrl: '/gnkmed/product-relevance/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('gnkmed-product-relevance-form'));
+                    payload.set('worker_count', document.getElementById('gnkmed-product-relevance-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Расчёт релевантности завершён.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; важных слов: ${summary.words_found}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('gnkmed-product-relevance-stop').hidden = !active;
+                    document.getElementById('gnkmed-product-relevance-status').hidden = !active;
+                    document.getElementById('gnkmed-product-relevance-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск расчёта релевантности…',
+                startErrorMessage: 'Не удалось запустить расчёт релевантности.',
+                failureMessage: 'Не удалось выполнить расчёт релевантности. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий анализ завершится перед ней.',
+            });
+        </script>
+        <script>
+            (() => {
+                const loadProviderModels = (selectId) => {
+                    const providerModel = document.getElementById(selectId);
+                    if (!providerModel) return;
+                    providerModel.disabled = true;
+                    providerModel.replaceChildren(new Option('Загрузка моделей…', ''));
+                    fetch('/api/openai/providers').then(async (response) => {
+                        const providers = await response.json();
+                        if (!response.ok) throw new Error('Не удалось загрузить поставщиков OpenAI API.');
+                        providerModel.replaceChildren();
+                        return Promise.all(providers.map(async (provider) => {
+                            const modelsResponse = await fetch(`/api/openai/providers/${encodeURIComponent(provider.id)}/models`);
+                            const models = await modelsResponse.json();
+                            if (!modelsResponse.ok) throw new Error('Не удалось загрузить модели поставщика.');
+                            const group = document.createElement('optgroup');
+                            group.label = provider.name;
+                            models.forEach((model) => {
+                                const option = new Option(model.name || model.id, `${provider.id}|${model.id}`);
+                                if (model.id === provider.default_model) option.selected = true;
+                                group.append(option);
+                            });
+                            providerModel.append(group);
+                        })).then(() => providers);
+                    }).then((providers) => {
+                        if (!providers.length) providerModel.replaceChildren(new Option('Нет настроенных поставщиков', ''));
+                    }).catch(() => providerModel.replaceChildren(new Option('Не удалось загрузить поставщиков', '')))
+                        .finally(() => { providerModel.disabled = false; });
+                };
+                loadProviderModels('gnkmed-product-keywords-provider-model');
+                loadProviderModels('gnkmed-product-words-selection-provider-model');
+                loadProviderModels('gnkmed-product-description-provider-model');
+            })();
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'gnkmed-product-words-selection',
+                startUrl: '/gnkmed/product-words-selection',
+                statusUrl: '/gnkmed/product-words-selection/status',
+                stopUrl: '/gnkmed/product-words-selection/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('gnkmed-product-words-selection-form'));
+                    payload.set('worker_count', document.getElementById('gnkmed-product-words-selection-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Отбор важных слов завершён.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('gnkmed-product-words-selection-stop').hidden = !active;
+                    document.getElementById('gnkmed-product-words-selection-status').hidden = !active;
+                    document.getElementById('gnkmed-product-words-selection-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск отбора важных слов…',
+                startErrorMessage: 'Не удалось запустить отбор важных слов.',
+                failureMessage: 'Не удалось выполнить отбор важных слов. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'gnkmed-product-description',
+                startUrl: '/gnkmed/product-description',
+                statusUrl: '/gnkmed/product-description/status',
+                stopUrl: '/gnkmed/product-description/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('gnkmed-product-description-form'));
+                    payload.set('worker_count', document.getElementById('gnkmed-product-description-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Генерация описаний завершена.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('gnkmed-product-description-stop').hidden = !active;
+                    document.getElementById('gnkmed-product-description-status').hidden = !active;
+                    document.getElementById('gnkmed-product-description-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск генерации описаний…',
+                startErrorMessage: 'Не удалось запустить генерацию описаний.',
+                failureMessage: 'Не удалось выполнить генерацию описаний. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
             });
         </script>
         <section class="card shadow-sm mt-4" aria-labelledby="riester-title">
@@ -2985,6 +3166,1048 @@
                     .finally(() => { providerModel.disabled = false; });
             })();
         </script>
+        <section class="card shadow-sm mt-4" aria-labelledby="riester-descriptions-title">
+            <div class="card-header">
+                <h5 class="mb-0" id="riester-descriptions-title">Заполнение описаний RIESTER</h5>
+            </div>
+            <div class="card-body">
+                <ul class="nav nav-tabs mb-3" id="riester-descriptions-tabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="riester-product-page-parser-tab" data-bs-toggle="tab"
+                            data-bs-target="#riester-product-page-parser-pane" type="button" role="tab"
+                            aria-controls="riester-product-page-parser-pane" aria-selected="true">Получение данных со страницы</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="riester-product-keywords-tab" data-bs-toggle="tab"
+                            data-bs-target="#riester-product-keywords-pane" type="button" role="tab"
+                            aria-controls="riester-product-keywords-pane" aria-selected="false">Ключевая фраза</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="riester-product-serp-tab" data-bs-toggle="tab"
+                            data-bs-target="#riester-product-serp-pane" type="button" role="tab"
+                            aria-controls="riester-product-serp-pane" aria-selected="false">Поиск serp</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="riester-product-relevance-tab" data-bs-toggle="tab"
+                            data-bs-target="#riester-product-relevance-pane" type="button" role="tab"
+                            aria-controls="riester-product-relevance-pane" aria-selected="false">Стартовая релевантность</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="riester-product-words-selection-tab" data-bs-toggle="tab"
+                            data-bs-target="#riester-product-words-selection-pane" type="button" role="tab"
+                            aria-controls="riester-product-words-selection-pane" aria-selected="false">Отбор важных слов</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="riester-product-description-tab" data-bs-toggle="tab"
+                            data-bs-target="#riester-product-description-pane" type="button" role="tab"
+                            aria-controls="riester-product-description-pane" aria-selected="false">Генерация описания</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="riester-product-description-insert-tab" data-bs-toggle="tab"
+                            data-bs-target="#riester-product-description-insert-pane" type="button" role="tab"
+                            aria-controls="riester-product-description-insert-pane" aria-selected="false">Вставка описания</button>
+                    </li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="riester-product-page-parser-pane" role="tabpanel"
+                        aria-labelledby="riester-product-page-parser-tab" tabindex="0">
+                        <form id="riester-product-page-parser-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Загружает страницы товаров из базы и извлекает данные карточки по селекторам проекта.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары с пустым <code>product_id</code> в таблице <code>riester_products</code> — страница ещё не разбиралась.</li>
+                                    <li><strong>Что изменяет:</strong> записывает <code>product_id</code>, <code>product_name</code>, <code>article</code>, <code>price</code>, <code>description</code>, <code>specifications</code>, <code>package</code> и <code>recommended</code> в те же строки таблицы.</li>
+                                    <li><strong>Перезапись:</strong> не перезаписывает — обрабатываются только товары с пустым <code>product_id</code>; уже разобранные пропускаются.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button class="btn btn-primary" id="riester-product-page-parser-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="riester-product-page-parser-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="riester-product-page-parser-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс получения данных со страниц"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="riester-product-page-parser-progress-track" hidden>
+                            <div class="progress-bar" id="riester-product-page-parser-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="riester-product-page-parser-message" aria-live="polite"></div>
+                        <div id="riester-product-page-parser-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="riester-product-keywords-pane" role="tabpanel"
+                        aria-labelledby="riester-product-keywords-tab" tabindex="0">
+                        <form id="riester-product-keywords-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Генерирует ключевую фразу для каждого товара по его названию (пачками по 15).</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары со <code>status_url = 200</code>, пустым <code>keyword</code> и заполненным <code>product_id</code>.</li>
+                                    <li><strong>Что изменяет:</strong> записывает сгенерированную фразу в столбец <code>keyword</code>.</li>
+                                    <li><strong>Перезапись:</strong> заполняет только пустой <code>keyword</code>; уже заполненные фразы не перезаписываются.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-keywords-workers">Потоки (1–5)</label>
+                                    <select class="form-select" id="riester-product-keywords-workers" aria-label="Количество потоков генерации ключевых фраз">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-keywords-provider-model">Поставщик и модель</label>
+                                    <select class="form-select" id="riester-product-keywords-provider-model" name="provider_model" required></select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-keywords-temperature">Температура</label>
+                                    <input class="form-control" type="number" step="0.1" min="0" max="2" id="riester-product-keywords-temperature" name="temperature" value="0.3">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-keywords-max-tokens">Максимум токенов</label>
+                                    <input class="form-control" type="number" min="1" max="65536" id="riester-product-keywords-max-tokens" name="max_tokens" value="30000">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-keywords-max-attempts">Попытки (1–10)</label>
+                                    <input class="form-control" type="number" min="1" max="10" id="riester-product-keywords-max-attempts" name="max_attempts" value="3">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-keywords-timeout">Ожидание ответа (сек)</label>
+                                    <input class="form-control" type="number" min="1" max="600" id="riester-product-keywords-timeout" name="timeout_seconds" value="300">
+                                </div>
+                                <button class="btn btn-primary" id="riester-product-keywords-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="riester-product-keywords-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="riester-product-keywords-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс генерации ключевых фраз"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="riester-product-keywords-progress-track" hidden>
+                            <div class="progress-bar" id="riester-product-keywords-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="riester-product-keywords-message" aria-live="polite"></div>
+                        <div id="riester-product-keywords-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="riester-product-serp-pane" role="tabpanel"
+                        aria-labelledby="riester-product-serp-tab" tabindex="0">
+                        <form id="riester-product-serp-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Собирает выдачу конкурентов из Yandex (до 5 попыток), Google — как резерв.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары с заполненным <code>keyword</code> и пустыми (NULL) <code>comp_yandex</code> и <code>comp_google</code>.</li>
+                                    <li><strong>Что изменяет:</strong> записывает URL конкурентов в <code>comp_yandex</code> и <code>comp_google</code> (JSON-строки).</li>
+                                    <li><strong>Перезапись:</strong> заполняет только пустые (NULL) столбцы выдачи; существующие URL не перезаписываются.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-serp-workers">Потоки (1–10)</label>
+                                    <select class="form-select" id="riester-product-serp-workers" aria-label="Количество потоков сбора SERP">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                        <option value="6">6</option>
+                                        <option value="7">7</option>
+                                        <option value="8">8</option>
+                                        <option value="9">9</option>
+                                        <option value="10">10</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-primary" id="riester-product-serp-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="riester-product-serp-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="riester-product-serp-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс сбора SERP"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="riester-product-serp-progress-track" hidden>
+                            <div class="progress-bar" id="riester-product-serp-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="riester-product-serp-message" aria-live="polite"></div>
+                        <div id="riester-product-serp-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="riester-product-relevance-pane" role="tabpanel"
+                        aria-labelledby="riester-product-relevance-tab" tabindex="0">
+                        <form id="riester-product-relevance-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Анализирует целевую страницу и конкурентов из SERP, рассчитывает метрики и важные слова.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары с пустым <code>important_words</code> и наличием URL в <code>comp_yandex</code> или <code>comp_google</code>.</li>
+                                    <li><strong>Что изменяет:</strong> записывает <code>score_before</code>, <code>reach_before</code>, <code>density_before</code> и <code>important_words</code>.</li>
+                                    <li><strong>Перезапись:</strong> обрабатывает только товары с пустым <code>important_words</code>; рассчитанные метрики не перезаписываются.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-relevance-workers">Потоки (1–5)</label>
+                                    <select class="form-select" id="riester-product-relevance-workers" aria-label="Количество потоков анализа релевантности">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-primary" id="riester-product-relevance-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="riester-product-relevance-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="riester-product-relevance-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс анализа релевантности"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="riester-product-relevance-progress-track" hidden>
+                            <div class="progress-bar" id="riester-product-relevance-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="riester-product-relevance-message" aria-live="polite"></div>
+                        <div id="riester-product-relevance-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="riester-product-words-selection-pane" role="tabpanel"
+                        aria-labelledby="riester-product-words-selection-tab" tabindex="0">
+                        <form id="riester-product-words-selection-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Просит нейросеть отобрать подходящие слова из важных слов товара.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары с заполненным <code>important_words</code> и пустым <code>select_imp_words</code>.</li>
+                                    <li><strong>Что изменяет:</strong> записывает отобранные слова в <code>select_imp_words</code> (JSON-массив).</li>
+                                    <li><strong>Перезапись:</strong> заполняет только пустой <code>select_imp_words</code>; уже выбранные слова не перезаписываются.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-words-selection-workers">Потоки (1–5)</label>
+                                    <select class="form-select" id="riester-product-words-selection-workers" aria-label="Количество потоков отбора важных слов">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-words-selection-provider-model">Поставщик и модель</label>
+                                    <select class="form-select" id="riester-product-words-selection-provider-model" name="provider_model" required></select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-words-selection-temperature">Температура</label>
+                                    <input class="form-control" type="number" step="0.1" min="0" max="2" id="riester-product-words-selection-temperature" name="temperature" value="0.1">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-words-selection-max-tokens">Максимум токенов</label>
+                                    <input class="form-control" type="number" min="1" max="65536" id="riester-product-words-selection-max-tokens" name="max_tokens" value="32000">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-words-selection-max-attempts">Попытки (1–10)</label>
+                                    <input class="form-control" type="number" min="1" max="10" id="riester-product-words-selection-max-attempts" name="max_attempts" value="3">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-words-selection-timeout">Ожидание ответа (сек)</label>
+                                    <input class="form-control" type="number" min="1" max="600" id="riester-product-words-selection-timeout" name="timeout_seconds" value="300">
+                                </div>
+                                <button class="btn btn-primary" id="riester-product-words-selection-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="riester-product-words-selection-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="riester-product-words-selection-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс отбора важных слов"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="riester-product-words-selection-progress-track" hidden>
+                            <div class="progress-bar" id="riester-product-words-selection-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="riester-product-words-selection-message" aria-live="polite"></div>
+                        <div id="riester-product-words-selection-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="riester-product-description-pane" role="tabpanel"
+                        aria-labelledby="riester-product-description-tab" tabindex="0">
+                        <form id="riester-product-description-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Генерирует HTML-описание товара по отобранным важным словам.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары со <code>description_status = 'target'</code>, заполненным <code>select_imp_words</code> и пустым <code>new_description</code>.</li>
+                                    <li><strong>Что изменяет:</strong> записывает сгенерированный HTML в <code>new_description</code>.</li>
+                                    <li><strong>Перезапись:</strong> заполняет только пустой <code>new_description</code>; сгенерированное описание не перезаписывается.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-description-workers">Потоки (1–5)</label>
+                                    <select class="form-select" id="riester-product-description-workers" aria-label="Количество потоков генерации описания">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                        <option value="5" selected>5</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-description-provider-model">Поставщик и модель</label>
+                                    <select class="form-select" id="riester-product-description-provider-model" name="provider_model" required></select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-description-temperature">Температура</label>
+                                    <input class="form-control" type="number" step="0.1" min="0" max="2" id="riester-product-description-temperature" name="temperature" value="0.1">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-description-max-tokens">Максимум токенов</label>
+                                    <input class="form-control" type="number" min="1" max="65536" id="riester-product-description-max-tokens" name="max_tokens" value="32000">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-description-max-attempts">Попытки (1–10)</label>
+                                    <input class="form-control" type="number" min="1" max="10" id="riester-product-description-max-attempts" name="max_attempts" value="3">
+                                </div>
+                                <div>
+                                    <label class="form-label mb-1" for="riester-product-description-timeout">Ожидание ответа (сек)</label>
+                                    <input class="form-control" type="number" min="1" max="600" id="riester-product-description-timeout" name="timeout_seconds" value="300">
+                                </div>
+                                <button class="btn btn-primary" id="riester-product-description-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="riester-product-description-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="riester-product-description-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс генерации описания"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="riester-product-description-progress-track" hidden>
+                            <div class="progress-bar" id="riester-product-description-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="riester-product-description-message" aria-live="polite"></div>
+                        <div id="riester-product-description-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                    <div class="tab-pane fade" id="riester-product-description-insert-pane" role="tabpanel"
+                        aria-labelledby="riester-product-description-insert-tab" tabindex="0">
+                        <form id="riester-product-description-insert-form">
+                            <div class="alert alert-primary text-break">
+                                <p class="mb-2">Вставляет готовое описание на страницу товара в административной панели.</p>
+                                <ul class="mb-0">
+                                    <li><strong>Условие срабатывания:</strong> товары со <code>description_status = 'target'</code> и заполненным <code>new_description</code>.</li>
+                                    <li><strong>Что изменяет:</strong> вставляет HTML из <code>new_description</code> в редактор товара и меняет <code>description_status</code> с <code>target</code> на <code>updated</code>.</li>
+                                    <li><strong>Перезапись:</strong> не перезаписывает уже вставленное — статус <code>updated</code> исключает товар из следующего прогона.</li>
+                                </ul>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <button class="btn btn-primary" id="riester-product-description-insert-start" type="button">Запустить</button>
+                                <button class="btn btn-outline-danger" id="riester-product-description-insert-stop" type="button" disabled hidden>Остановить</button>
+                                <span class="badge text-bg-secondary" id="riester-product-description-insert-status" hidden>Ожидает запуска</span>
+                            </div>
+                        </form>
+                        <div class="progress mt-3" role="progressbar" aria-label="Прогресс вставки описания"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="riester-product-description-insert-progress-track" hidden>
+                            <div class="progress-bar" id="riester-product-description-insert-progress" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-2" id="riester-product-description-insert-message" aria-live="polite"></div>
+                        <div id="riester-product-description-insert-result" class="mt-3" aria-live="polite"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <script>
+            window.createRunController({
+                prefix: 'riester-product-description-insert',
+                startUrl: '/riester/product-description-insert',
+                statusUrl: '/riester/product-description-insert/status',
+                stopUrl: '/riester/product-description-insert/stop',
+                buildSummary: (summary) => {
+                    if (!summary) return 'Вставка описаний завершена.';
+                    return `Готово. Обработано: ${summary.processed_count}; с ошибками: ${summary.error_count}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('riester-product-description-insert-stop').hidden = !active;
+                    document.getElementById('riester-product-description-insert-status').hidden = !active;
+                    document.getElementById('riester-product-description-insert-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск вставки описаний…',
+                startErrorMessage: 'Не удалось запустить вставку описаний.',
+                failureMessage: 'Не удалось выполнить вставку описаний. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'riester-product-page-parser',
+                startUrl: '/riester/product-page-parser',
+                statusUrl: '/riester/product-page-parser/status',
+                stopUrl: '/riester/product-page-parser/stop',
+                buildSummary: (summary) => {
+                    if (!summary) return 'Получение данных завершено.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; с ошибками: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('riester-product-page-parser-stop').hidden = !active;
+                    document.getElementById('riester-product-page-parser-status').hidden = !active;
+                    document.getElementById('riester-product-page-parser-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск сбора данных…',
+                startErrorMessage: 'Не удалось запустить получение данных.',
+                failureMessage: 'Не удалось выполнить получение данных. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущая страница завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'riester-product-keywords',
+                startUrl: '/riester/product-keywords',
+                statusUrl: '/riester/product-keywords/status',
+                stopUrl: '/riester/product-keywords/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('riester-product-keywords-form'));
+                    payload.set('worker_count', document.getElementById('riester-product-keywords-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Генерация ключевых фраз завершена.';
+                    return `Готово. Товаров: ${summary.total}; пачек: ${summary.batches}; записано фраз: ${summary.saved}; с ошибками: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('riester-product-keywords-stop').hidden = !active;
+                    document.getElementById('riester-product-keywords-status').hidden = !active;
+                    document.getElementById('riester-product-keywords-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск генерации ключевых фраз…',
+                startErrorMessage: 'Не удалось запустить генерацию ключевых фраз.',
+                failureMessage: 'Не удалось выполнить генерацию ключевых фраз. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущая пачка завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'riester-product-serp',
+                startUrl: '/riester/product-serp',
+                statusUrl: '/riester/product-serp/status',
+                stopUrl: '/riester/product-serp/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('riester-product-serp-form'));
+                    payload.set('worker_count', document.getElementById('riester-product-serp-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Сбор SERP завершён.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('riester-product-serp-stop').hidden = !active;
+                    document.getElementById('riester-product-serp-status').hidden = !active;
+                    document.getElementById('riester-product-serp-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск сбора SERP…',
+                startErrorMessage: 'Не удалось запустить сбор SERP.',
+                failureMessage: 'Не удалось выполнить сбор SERP. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий поиск завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'riester-product-relevance',
+                startUrl: '/riester/product-relevance',
+                statusUrl: '/riester/product-relevance/status',
+                stopUrl: '/riester/product-relevance/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('riester-product-relevance-form'));
+                    payload.set('worker_count', document.getElementById('riester-product-relevance-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Расчёт релевантности завершён.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; важных слов: ${summary.words_found}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('riester-product-relevance-stop').hidden = !active;
+                    document.getElementById('riester-product-relevance-status').hidden = !active;
+                    document.getElementById('riester-product-relevance-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск расчёта релевантности…',
+                startErrorMessage: 'Не удалось запустить расчёт релевантности.',
+                failureMessage: 'Не удалось выполнить расчёт релевантности. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий анализ завершится перед ней.',
+            });
+        </script>
+        <script>
+            (() => {
+                const loadProviderModels = (selectId) => {
+                    const providerModel = document.getElementById(selectId);
+                    if (!providerModel) return;
+                    providerModel.disabled = true;
+                    providerModel.replaceChildren(new Option('Загрузка моделей…', ''));
+                    fetch('/api/openai/providers').then(async (response) => {
+                        const providers = await response.json();
+                        if (!response.ok) throw new Error('Не удалось загрузить поставщиков OpenAI API.');
+                        providerModel.replaceChildren();
+                        return Promise.all(providers.map(async (provider) => {
+                            const modelsResponse = await fetch(`/api/openai/providers/${encodeURIComponent(provider.id)}/models`);
+                            const models = await modelsResponse.json();
+                            if (!modelsResponse.ok) throw new Error('Не удалось загрузить модели поставщика.');
+                            const group = document.createElement('optgroup');
+                            group.label = provider.name;
+                            models.forEach((model) => {
+                                const option = new Option(model.name || model.id, `${provider.id}|${model.id}`);
+                                if (model.id === provider.default_model) option.selected = true;
+                                group.append(option);
+                            });
+                            providerModel.append(group);
+                        })).then(() => providers);
+                    }).then((providers) => {
+                        if (!providers.length) providerModel.replaceChildren(new Option('Нет настроенных поставщиков', ''));
+                    }).catch(() => providerModel.replaceChildren(new Option('Не удалось загрузить поставщиков', '')))
+                        .finally(() => { providerModel.disabled = false; });
+                };
+                loadProviderModels('riester-product-keywords-provider-model');
+                loadProviderModels('riester-product-words-selection-provider-model');
+                loadProviderModels('riester-product-description-provider-model');
+            })();
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'riester-product-words-selection',
+                startUrl: '/riester/product-words-selection',
+                statusUrl: '/riester/product-words-selection/status',
+                stopUrl: '/riester/product-words-selection/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('riester-product-words-selection-form'));
+                    payload.set('worker_count', document.getElementById('riester-product-words-selection-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Отбор важных слов завершён.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('riester-product-words-selection-stop').hidden = !active;
+                    document.getElementById('riester-product-words-selection-status').hidden = !active;
+                    document.getElementById('riester-product-words-selection-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск отбора важных слов…',
+                startErrorMessage: 'Не удалось запустить отбор важных слов.',
+                failureMessage: 'Не удалось выполнить отбор важных слов. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'riester-product-description',
+                startUrl: '/riester/product-description',
+                statusUrl: '/riester/product-description/status',
+                stopUrl: '/riester/product-description/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('riester-product-description-form'));
+                    payload.set('worker_count', document.getElementById('riester-product-description-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Генерация описаний завершена.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('riester-product-description-stop').hidden = !active;
+                    document.getElementById('riester-product-description-status').hidden = !active;
+                    document.getElementById('riester-product-description-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск генерации описаний…',
+                startErrorMessage: 'Не удалось запустить генерацию описаний.',
+                failureMessage: 'Не удалось выполнить генерацию описаний. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'lorshop-product-description-insert',
+                startUrl: '/lorshop/product-description-insert',
+                statusUrl: '/lorshop/product-description-insert/status',
+                stopUrl: '/lorshop/product-description-insert/stop',
+                buildSummary: (summary) => {
+                    if (!summary) return 'Вставка описаний завершена.';
+                    return `Готово. Обработано: ${summary.processed_count}; с ошибками: ${summary.error_count}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('lorshop-product-description-insert-stop').hidden = !active;
+                    document.getElementById('lorshop-product-description-insert-status').hidden = !active;
+                    document.getElementById('lorshop-product-description-insert-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск вставки описаний…',
+                startErrorMessage: 'Не удалось запустить вставку описаний.',
+                failureMessage: 'Не удалось выполнить вставку описаний. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'lorshop-link-manager',
+                startUrl: '/lorshop/link-manager',
+                statusUrl: '/lorshop/link-manager/status',
+                stopUrl: '/lorshop/link-manager/stop',
+                actions: [
+                    { buttonId: 'lorshop-link-manager-add', action: 'add', queuedMessage: 'Запуск добавления…' },
+                    { buttonId: 'lorshop-link-manager-remove', action: 'remove', queuedMessage: 'Запуск удаления…' },
+                ],
+                validate: ({ get }) => {
+                    const textarea = get('textarea');
+                    const fileInput = get('file');
+                    const hasText = textarea.value.trim().length > 0;
+                    const hasFile = fileInput.files && fileInput.files.length > 0;
+                    if (hasText === hasFile) return 'Укажи список ссылок в поле или загрузи XLSX-файл — не оба источника сразу.';
+                    return null;
+                },
+                buildPayload: (logId, action) => {
+                    const payload = new FormData(document.getElementById('lorshop-link-manager-form'));
+                    payload.set('action', action);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Обработка ссылок завершена.';
+                    const lines = [];
+                    if (summary.action === 'add') {
+                        lines.push(`Добавлено категорий: ${summary.categories_added}`);
+                        lines.push(`Добавлено товаров: ${summary.products_added}`);
+                        lines.push(`Уже были в базе: ${summary.categories_skipped + summary.products_skipped}`);
+                        lines.push(`Недоступных ссылок: ${summary.broken}`);
+                    } else {
+                        lines.push(`Удалено категорий: ${summary.categories_removed}`);
+                        lines.push(`Удалено товаров: ${summary.products_removed}`);
+                        lines.push(`Не найдено в базе: ${summary.categories_not_found + summary.products_not_found}`);
+                    }
+                    lines.push(`Неклассифицировано: ${summary.unclassified}`);
+                    lines.push(`Всего: ${summary.total}`);
+                    return `Готово. ${lines.join(' · ')}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('lorshop-link-manager-stop').hidden = !active;
+                    document.getElementById('lorshop-link-manager-status').hidden = !active;
+                    document.getElementById('lorshop-link-manager-progress-track').hidden = !active;
+                },
+                startErrorMessage: 'Не удалось запустить обработку ссылок.',
+                failureMessage: 'Не удалось выполнить обработку ссылок. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущая ссылка завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'lorshop-link-checker',
+                startUrl: '/lorshop/link-checker',
+                statusUrl: '/lorshop/link-checker/status',
+                stopUrl: '/lorshop/link-checker/stop',
+                buildSummary: (summary) => {
+                    if (!summary) return 'Проверка ссылок завершена.';
+                    return `Готово. Проверено: ${summary.total}; рабочих: ${summary.working}; битых: ${summary.broken}` +
+                        ` · Нерабочих категорий: ${summary.categories_broken}; товаров: ${summary.products_broken}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('lorshop-link-checker-stop').hidden = !active;
+                    document.getElementById('lorshop-link-checker-status').hidden = !active;
+                    document.getElementById('lorshop-link-checker-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск проверки…',
+                startErrorMessage: 'Не удалось запустить проверку ссылок.',
+                failureMessage: 'Не удалось выполнить проверку ссылок. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущая ссылка завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'lorshop-product-page-parser',
+                startUrl: '/lorshop/product-page-parser',
+                statusUrl: '/lorshop/product-page-parser/status',
+                stopUrl: '/lorshop/product-page-parser/stop',
+                buildSummary: (summary) => {
+                    if (!summary) return 'Получение данных завершено.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; с ошибками: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('lorshop-product-page-parser-stop').hidden = !active;
+                    document.getElementById('lorshop-product-page-parser-status').hidden = !active;
+                    document.getElementById('lorshop-product-page-parser-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск сбора данных…',
+                startErrorMessage: 'Не удалось запустить получение данных.',
+                failureMessage: 'Не удалось выполнить получение данных. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущая страница завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'lorshop-product-keywords',
+                startUrl: '/lorshop/product-keywords',
+                statusUrl: '/lorshop/product-keywords/status',
+                stopUrl: '/lorshop/product-keywords/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('lorshop-product-keywords-form'));
+                    payload.set('worker_count', document.getElementById('lorshop-product-keywords-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Генерация ключевых фраз завершена.';
+                    return `Готово. Товаров: ${summary.total}; пачек: ${summary.batches}; записано фраз: ${summary.saved}; с ошибками: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('lorshop-product-keywords-stop').hidden = !active;
+                    document.getElementById('lorshop-product-keywords-status').hidden = !active;
+                    document.getElementById('lorshop-product-keywords-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск генерации ключевых фраз…',
+                startErrorMessage: 'Не удалось запустить генерацию ключевых фраз.',
+                failureMessage: 'Не удалось выполнить генерацию ключевых фраз. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущая пачка завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'lorshop-product-serp',
+                startUrl: '/lorshop/product-serp',
+                statusUrl: '/lorshop/product-serp/status',
+                stopUrl: '/lorshop/product-serp/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('lorshop-product-serp-form'));
+                    payload.set('worker_count', document.getElementById('lorshop-product-serp-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Сбор SERP завершён.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('lorshop-product-serp-stop').hidden = !active;
+                    document.getElementById('lorshop-product-serp-status').hidden = !active;
+                    document.getElementById('lorshop-product-serp-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск сбора SERP…',
+                startErrorMessage: 'Не удалось запустить сбор SERP.',
+                failureMessage: 'Не удалось выполнить сбор SERP. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий поиск завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'lorshop-product-relevance',
+                startUrl: '/lorshop/product-relevance',
+                statusUrl: '/lorshop/product-relevance/status',
+                stopUrl: '/lorshop/product-relevance/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('lorshop-product-relevance-form'));
+                    payload.set('worker_count', document.getElementById('lorshop-product-relevance-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Расчёт релевантности завершён.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; важных слов: ${summary.words_found}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('lorshop-product-relevance-stop').hidden = !active;
+                    document.getElementById('lorshop-product-relevance-status').hidden = !active;
+                    document.getElementById('lorshop-product-relevance-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск расчёта релевантности…',
+                startErrorMessage: 'Не удалось запустить расчёт релевантности.',
+                failureMessage: 'Не удалось выполнить расчёт релевантности. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий анализ завершится перед ней.',
+            });
+        </script>
+        <script>
+            (() => {
+                const loadProviderModels = (selectId) => {
+                    const providerModel = document.getElementById(selectId);
+                    if (!providerModel) return;
+                    providerModel.disabled = true;
+                    providerModel.replaceChildren(new Option('Загрузка моделей…', ''));
+                    fetch('/api/openai/providers').then(async (response) => {
+                        const providers = await response.json();
+                        if (!response.ok) throw new Error('Не удалось загрузить поставщиков OpenAI API.');
+                        providerModel.replaceChildren();
+                        return Promise.all(providers.map(async (provider) => {
+                            const modelsResponse = await fetch(`/api/openai/providers/${encodeURIComponent(provider.id)}/models`);
+                            const models = await modelsResponse.json();
+                            if (!modelsResponse.ok) throw new Error('Не удалось загрузить модели поставщика.');
+                            const group = document.createElement('optgroup');
+                            group.label = provider.name;
+                            models.forEach((model) => {
+                                const option = new Option(model.name || model.id, `${provider.id}|${model.id}`);
+                                if (model.id === provider.default_model) option.selected = true;
+                                group.append(option);
+                            });
+                            providerModel.append(group);
+                        })).then(() => providers);
+                    }).then((providers) => {
+                        if (!providers.length) providerModel.replaceChildren(new Option('Нет настроенных поставщиков', ''));
+                    }).catch(() => providerModel.replaceChildren(new Option('Не удалось загрузить поставщиков', '')))
+                        .finally(() => { providerModel.disabled = false; });
+                };
+                loadProviderModels('lorshop-product-keywords-provider-model');
+                loadProviderModels('lorshop-product-words-selection-provider-model');
+                loadProviderModels('lorshop-product-description-provider-model');
+            })();
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'lorshop-product-words-selection',
+                startUrl: '/lorshop/product-words-selection',
+                statusUrl: '/lorshop/product-words-selection/status',
+                stopUrl: '/lorshop/product-words-selection/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('lorshop-product-words-selection-form'));
+                    payload.set('worker_count', document.getElementById('lorshop-product-words-selection-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Отбор важных слов завершён.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('lorshop-product-words-selection-stop').hidden = !active;
+                    document.getElementById('lorshop-product-words-selection-status').hidden = !active;
+                    document.getElementById('lorshop-product-words-selection-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск отбора важных слов…',
+                startErrorMessage: 'Не удалось запустить отбор важных слов.',
+                failureMessage: 'Не удалось выполнить отбор важных слов. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'lorshop-product-description',
+                startUrl: '/lorshop/product-description',
+                statusUrl: '/lorshop/product-description/status',
+                stopUrl: '/lorshop/product-description/stop',
+                buildPayload: (logId) => {
+                    const payload = new FormData(document.getElementById('lorshop-product-description-form'));
+                    payload.set('worker_count', document.getElementById('lorshop-product-description-workers').value);
+                    payload.set('log_id', logId);
+                    return payload;
+                },
+                buildSummary: (summary) => {
+                    if (!summary) return 'Генерация описаний завершена.';
+                    return `Готово. Обработано: ${summary.processed}; сохранено: ${summary.saved}; ошибок: ${summary.failed}`;
+                },
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('lorshop-product-description-stop').hidden = !active;
+                    document.getElementById('lorshop-product-description-status').hidden = !active;
+                    document.getElementById('lorshop-product-description-progress-track').hidden = !active;
+                },
+                queuedMessage: 'Запуск генерации описаний…',
+                startErrorMessage: 'Не удалось запустить генерацию описаний.',
+                failureMessage: 'Не удалось выполнить генерацию описаний. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий товар завершится перед ней.',
+            });
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'lorshop-product-anons',
+                startUrl: '/lorshop/product-anons-maker',
+                statusUrl: '/lorshop/product-anons-maker/status',
+                stopUrl: '/lorshop/product-anons-maker/stop',
+                loaderId: 'lorshop-product-anons-loader',
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('lorshop-product-anons-stop').hidden = !active;
+                    document.getElementById('lorshop-product-anons-status').hidden = !active;
+                    document.getElementById('lorshop-product-anons-progress-track').hidden = !active;
+                },
+                loadResult: (resultId, resultEl) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-success d-flex align-items-center flex-wrap gap-2';
+                    alert.setAttribute('role', 'alert');
+                    const text = document.createElement('span');
+                    text.textContent = 'Анонсы подготовлены.';
+                    const link = document.createElement('a');
+                    link.href = `/download/lorshop/product-anons-maker/${encodeURIComponent(resultId)}`;
+                    link.className = 'btn btn-sm btn-success';
+                    link.download = '';
+                    link.textContent = 'Скачать TXT';
+                    alert.append(text, link);
+                    resultEl.replaceChildren(alert);
+                },
+                queuedMessage: 'Запуск сценария…',
+                startErrorMessage: 'Не удалось запустить заполнение анонсов.',
+                failureMessage: 'Не удалось выполнить сценарий. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий этап завершится перед ней.',
+            });
+        </script>
+        <script>
+            (() => {
+                const engine = document.getElementById('lorshop-search-engine');
+                const location = document.getElementById('lorshop-location');
+                const providerModel = document.getElementById('lorshop-provider-model');
+                const loadLocations = async () => {
+                    const moduleId = engine.value === 'google' ? 'google_serp' : 'serp';
+                    location.disabled = true;
+                    location.replaceChildren(new Option('Загрузка регионов…', ''));
+                    try {
+                        const response = await fetch(`/api/xmlriver/options/${moduleId}`);
+                        if (!response.ok) throw new Error();
+                        const data = await response.json();
+                        location.replaceChildren();
+                        data.locations.forEach((item) => location.add(new Option(item.name, String(item.code))));
+                        const defaultLocation = data.fields.find((field) => field.kind === 'location')?.default;
+                        if (defaultLocation !== undefined) location.value = String(defaultLocation);
+                    } catch {
+                        location.replaceChildren(new Option('Не удалось загрузить регионы', ''));
+                    } finally {
+                        location.disabled = false;
+                    }
+                };
+                engine.addEventListener('change', loadLocations);
+                loadLocations();
+                providerModel.disabled = true;
+                providerModel.replaceChildren(new Option('Загрузка моделей…', ''));
+                fetch('/api/openai/providers').then(async (response) => {
+                    const providers = await response.json();
+                    if (!response.ok) throw new Error('Не удалось загрузить поставщиков OpenAI API.');
+                    providerModel.replaceChildren();
+                    return Promise.all(providers.map(async (provider) => {
+                        const modelsResponse = await fetch(`/api/openai/providers/${encodeURIComponent(provider.id)}/models`);
+                        const models = await modelsResponse.json();
+                        if (!modelsResponse.ok) throw new Error('Не удалось загрузить модели поставщика.');
+                        const group = document.createElement('optgroup');
+                        group.label = provider.name;
+                        models.forEach((model) => {
+                            const option = new Option(model.name || model.id, `${provider.id}|${model.id}`);
+                            if (model.id === provider.default_model) option.selected = true;
+                            group.append(option);
+                        });
+                        providerModel.append(group);
+                    })).then(() => providers);
+                }).then((providers) => {
+                    if (!providers.length) providerModel.replaceChildren(new Option('Нет настроенных поставщиков', ''));
+                }).catch(() => providerModel.replaceChildren(new Option('Не удалось загрузить поставщиков', '')))
+                    .finally(() => { providerModel.disabled = false; });
+            })();
+        </script>
+        <script>
+            window.createRunController({
+                prefix: 'lorshop-ct',
+                startUrl: '/lorshop/category-text-maker',
+                statusUrl: '/lorshop/category-text-maker/status',
+                stopUrl: '/lorshop/category-text-maker/stop',
+                startupTimeoutMs: 15000,
+                recoverOnError: true,
+                showCounters: false,
+                onStatusChange: (data, { active }) => {
+                    document.getElementById('lorshop-ct-stop').hidden = !active;
+                    document.getElementById('lorshop-ct-status').hidden = !active;
+                    document.getElementById('lorshop-ct-progress-track').hidden = !active;
+                },
+                loadResult: (resultId, resultEl) => {
+                    const alert = document.createElement('div');
+                    alert.className = 'alert alert-success d-flex align-items-center flex-wrap gap-2';
+                    alert.setAttribute('role', 'alert');
+                    const text = document.createElement('span');
+                    text.textContent = 'Основной текст подготовлен.';
+                    const link = document.createElement('a');
+                    link.href = `/download/lorshop/category-text-maker/${encodeURIComponent(resultId)}`;
+                    link.className = 'btn btn-sm btn-success';
+                    link.download = '';
+                    link.textContent = 'Скачать TXT';
+                    alert.append(text, link);
+                    resultEl.replaceChildren(alert);
+                },
+                queuedMessage: 'Запуск сценария…',
+                startErrorMessage: 'Не удалось запустить заполнение основного текста.',
+                failureMessage: 'Не удалось выполнить сценарий. Проверь журнал этапов.',
+                stopMessage: 'Запрошена остановка; текущий этап завершится перед ней.',
+            });
+        </script>
+        <script>
+            (() => {
+                const engine = document.getElementById('lorshop-ct-search-engine');
+                const location = document.getElementById('lorshop-ct-location');
+                const providerModel = document.getElementById('lorshop-ct-provider-model');
+                const loadLocations = async () => {
+                    const moduleId = engine.value === 'google' ? 'google_serp' : 'serp';
+                    location.disabled = true;
+                    location.replaceChildren(new Option('Загрузка регионов…', ''));
+                    try {
+                        const response = await fetch(`/api/xmlriver/options/${moduleId}`);
+                        if (!response.ok) throw new Error();
+                        const data = await response.json();
+                        location.replaceChildren();
+                        data.locations.forEach((item) => location.add(new Option(item.name, String(item.code))));
+                        const defaultLocation = data.fields.find((field) => field.kind === 'location')?.default;
+                        if (defaultLocation !== undefined) location.value = String(defaultLocation);
+                    } catch {
+                        location.replaceChildren(new Option('Не удалось загрузить регионы', ''));
+                    } finally {
+                        location.disabled = false;
+                    }
+                };
+                engine.addEventListener('change', loadLocations);
+                loadLocations();
+                providerModel.disabled = true;
+                providerModel.replaceChildren(new Option('Загрузка моделей…', ''));
+                fetch('/api/openai/providers').then(async (response) => {
+                    const providers = await response.json();
+                    if (!response.ok) throw new Error('Не удалось загрузить поставщиков OpenAI API.');
+                    providerModel.replaceChildren();
+                    return Promise.all(providers.map(async (provider) => {
+                        const modelsResponse = await fetch(`/api/openai/providers/${encodeURIComponent(provider.id)}/models`);
+                        const models = await modelsResponse.json();
+                        if (!modelsResponse.ok) throw new Error('Не удалось загрузить модели поставщика.');
+                        const group = document.createElement('optgroup');
+                        group.label = provider.name;
+                        models.forEach((model) => {
+                            const option = new Option(model.name || model.id, `${provider.id}|${model.id}`);
+                            if (model.id === provider.default_model) option.selected = true;
+                            group.append(option);
+                        });
+                        providerModel.append(group);
+                    })).then(() => providers);
+                }).then((providers) => {
+                    if (!providers.length) providerModel.replaceChildren(new Option('Нет настроенных поставщиков', ''));
+                }).catch(() => providerModel.replaceChildren(new Option('Не удалось загрузить поставщиков', '')))
+                    .finally(() => { providerModel.disabled = false; });
+            })();
+        </script>
+
         <section class="card shadow-sm mt-4" aria-labelledby="xmlstock-title">
             <div class="card-header">
                 <h5 class="mb-2" id="xmlstock-title">XMLStock</h5>

@@ -24,6 +24,12 @@ SITE_CONFIG = {
     'save': 'input#save',
 }
 
+CREDENTIALS = {
+    'authorization_page': 'https://lorshop.ru/bitrix/admin/',
+    'login': 'login',
+    'password': 'password',
+}
+
 MODULE = 'scenarios.product_description_insert.product_description_insert'
 
 
@@ -39,13 +45,11 @@ class ProductDescriptionInsertTests(unittest.TestCase):
         with patch(f'{MODULE}.site_database_engine', return_value=MagicMock()), \
              patch(f'{MODULE}.fetch_insert_candidates', return_value=candidates), \
              patch(f'{MODULE}.update_description_status', return_value=1) as update_mock, \
-             patch(f'{MODULE}.LORSHOP_LOGIN', 'login'), \
-             patch(f'{MODULE}.LORSHOP_PASSWORD', 'password'), \
-             patch(f'{MODULE}.LORSHOP_AUTHORIZATION_PAGE', 'https://lorshop.ru/bitrix/admin/'), \
              patch(f'{MODULE}.login') as login_mock, \
              patch(f'{MODULE}._insert_product') as insert_mock:
             result = run_product_description_insert(
                 site_config=SITE_CONFIG,
+                credentials=CREDENTIALS,
                 driver_factory=lambda: fake_driver,
             )
 
@@ -58,18 +62,12 @@ class ProductDescriptionInsertTests(unittest.TestCase):
         fake_driver.quit.assert_called_once()
 
     def test_requires_site_config(self) -> None:
-        with patch(f'{MODULE}.LORSHOP_LOGIN', 'login'), \
-             patch(f'{MODULE}.LORSHOP_PASSWORD', 'password'), \
-             patch(f'{MODULE}.LORSHOP_AUTHORIZATION_PAGE', 'https://lorshop.ru/bitrix/admin/'):
-            with self.assertRaises(ValueError):
-                run_product_description_insert()
+        with self.assertRaises(ValueError):
+            run_product_description_insert()
 
     def test_requires_credentials(self) -> None:
-        with patch(f'{MODULE}.LORSHOP_LOGIN', ''), \
-             patch(f'{MODULE}.LORSHOP_PASSWORD', 'password'), \
-             patch(f'{MODULE}.LORSHOP_AUTHORIZATION_PAGE', 'https://lorshop.ru/bitrix/admin/'):
-            with self.assertRaises(RuntimeError):
-                run_product_description_insert(site_config=SITE_CONFIG)
+        with self.assertRaises(RuntimeError):
+            run_product_description_insert(site_config=SITE_CONFIG)
 
 
 if __name__ == '__main__':

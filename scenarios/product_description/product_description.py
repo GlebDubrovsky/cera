@@ -28,7 +28,7 @@ from shared.site_db import (
     update_description,
 )
 
-DESCRIPTION_PROMPT = 'prmpt_for_product_lorshop_5k.md'
+DESCRIPTION_PROMPT = 'prompt_for_medical_templates_5k.md'
 MIN_ITERATION_DELAY_SECONDS = 2
 MAX_WORKERS = 5
 DEFAULT_WORKERS = 5
@@ -88,7 +88,12 @@ def _clean_description_answer(answer: object) -> str:
     return cleaned
 
 
-def _render_product_prompt(template: str, row: Mapping[str, object], words: list[str]) -> str:
+def _render_product_prompt(
+    template: str,
+    row: Mapping[str, object],
+    words: list[str],
+    contact_email: str,
+) -> str:
     """Подставляет данные товара и убирает заголовки отсутствующих полей."""
     package = row['package'] if isinstance(row['package'], str) else ''
     specifications = row['specifications'] if isinstance(row['specifications'], str) else ''
@@ -104,6 +109,7 @@ def _render_product_prompt(template: str, row: Mapping[str, object], words: list
         'configuration': package,
         'characteristic': specifications,
         'words_list': ', '.join(words),
+        'contact_email': contact_email,
     })
 
 
@@ -144,6 +150,7 @@ def run_product_description(
 
     products_table = str(site_config.get('products_table', 'products'))
     domain = str(site_config.get('domain', ''))
+    contact_email = str(site_config.get('contact_email', '') or '').strip()
     print(
         f'[PRODUCT_DESCRIPTION][CONFIG][SUCCESS] Профиль {domain}; таблица: {products_table}.',
         flush=True,
@@ -194,7 +201,7 @@ def run_product_description(
                 f'url={url}.', flush=True,
             )
             words = _parse_word_list(row['select_imp_words'])
-            prompt = _render_product_prompt(template, row, words)
+            prompt = _render_product_prompt(template, row, words, contact_email)
             try:
                 html = completion.run(
                     [{'role': 'user', 'content': prompt}],

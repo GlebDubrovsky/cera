@@ -10,6 +10,12 @@ VILMED_PASSWORD = os.getenv("VILMED_PASSWORD", "")
 LORSHOP_AUTHORIZATION_PAGE = os.getenv("LORSHOP_AUTHORIZATION_PAGE", "").strip()
 LORSHOP_LOGIN = os.getenv("LORSHOP_LOGIN", "").strip()
 LORSHOP_PASSWORD = os.getenv("LORSHOP_PASSWORD", "")
+GNKMED_AUTHORIZATION_PAGE = os.getenv("GNKMED_AUTHORIZATION_PAGE", "").strip()
+GNKMED_LOGIN = os.getenv("GNKMED_LOGIN", "").strip()
+GNKMED_PASSWORD = os.getenv("GNKMED_PASSWORD", "")
+RIESTER_AUTHORIZATION_PAGE = os.getenv("RIESTER_AUTHORIZATION_PAGE", "").strip()
+RIESTER_LOGIN = os.getenv("RIESTER_LOGIN", "").strip()
+RIESTER_PASSWORD = os.getenv("RIESTER_PASSWORD", "")
 
 
 def get_database_url() -> str | None:
@@ -41,6 +47,7 @@ SITE_CONFIGS = {
     },
     'lorshop': {
         'domain': 'lorshop.ru',
+        'contact_email': 'info@lorshop.ru',
         'category_name': 'h1.title',
         'products_list': 'div.goods__list',
         'product_card': 'div.goods__item',
@@ -80,6 +87,7 @@ SITE_CONFIGS = {
     },
     'gnkmed': {
         'domain': 'gnkmed.ru',
+        'contact_email': 'info@gnkmed.ru',
         'category_name': 'h1.title',
         'products_list': 'div.goods__list',
         'product_card': 'div.goods__item',
@@ -91,6 +99,25 @@ SITE_CONFIGS = {
         'product_id_attribute': '',
         'product_id_pattern': r'addToBasket2\(\s*(\d+)',
         'product_content': 'div.main.overflow-hidden',
+        # Селекторы сбора данных со страницы товара.
+        'product_article': 'p.article',
+        'product_price': 'div.cart__content div.cart__price',
+        'product_tabs': 'div.tabs',
+        'product_tabs_nav': 'a.tabs__nav',
+        'product_tabs_content': 'div.tabs__content.text',
+        'recommended_products': 'ul.goods__slider',
+        # Селекторы и шаблон вставки описания в административную панель Bitrix.
+        'input_login': 'input[name="USER_LOGIN"]',
+        'input_password': 'input[name="USER_PASSWORD"]',
+        'button_login': 'input[name="Login"]',
+        'template_edit_product_page': (
+            'https://gnkmed.ru/bitrix/admin/iblock_element_edit.php?'
+            'IBLOCK_ID=33&type=1c_catalog&lang=ru&ID={product_id}&find_section_section=-1&WF=Y'
+        ),
+        'detail_tab': 'span[title="Детальная информация ( Ctrl+Alt+Q ) "]',
+        'html_mode': '#bxed_DETAIL_TEXT_html',
+        'html_textarea': 'textarea#bxed_DETAIL_TEXT',
+        'save': 'input#save',
         # Параметры менеджера ссылок: база и таблицы хранения, признак типа по числу слэшей.
         'database_name': 'gnkmed_db',
         'categories_table': 'gnkmed_categories',
@@ -100,6 +127,7 @@ SITE_CONFIGS = {
     },
     'riester': {
         'domain': 'riester.su',
+        'contact_email': 'info@riester.su',
         'category_name': 'h1.title',
         'products_list': 'div.goods__list',
         'product_card': 'div.goods__item',
@@ -111,6 +139,25 @@ SITE_CONFIGS = {
         'product_id_attribute': '',
         'product_id_pattern': r'addToBasket2\(\s*(\d+)',
         'product_content': 'div.main.overflow-hidden',
+        # Селекторы сбора данных со страницы товара.
+        'product_article': 'p.article',
+        'product_price': 'div.cart__content div.cart__price',
+        'product_tabs': 'div.tabs',
+        'product_tabs_nav': 'a.tabs__nav',
+        'product_tabs_content': 'div.tabs__content.text',
+        'recommended_products': 'ul.goods__slider',
+        # Селекторы и шаблон вставки описания в административную панель Bitrix.
+        'input_login': 'input[name="USER_LOGIN"]',
+        'input_password': 'input[name="USER_PASSWORD"]',
+        'button_login': 'input[name="Login"]',
+        'template_edit_product_page': (
+            'https://riester.su/bitrix/admin/iblock_element_edit.php?'
+            'IBLOCK_ID=33&type=1c_catalog&lang=ru&ID={product_id}&find_section_section=-1&WF=Y'
+        ),
+        'detail_tab': 'span[title="Детальная информация ( Ctrl+Alt+Q ) "]',
+        'html_mode': '#bxed_DETAIL_TEXT_html',
+        'html_textarea': 'textarea#bxed_DETAIL_TEXT',
+        'save': 'input#save',
         # Параметры менеджера ссылок: база и таблицы хранения, признак типа по числу слэшей.
         'database_name': 'riester_db',
         'categories_table': 'riester_categories',
